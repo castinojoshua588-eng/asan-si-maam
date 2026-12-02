@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Mga Teacher — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Mga Teacher</h2>
+<p class="muted">Tingnan mo kung available ba si Ma'am o Sir bago ka pumunta.</p>
+{% if teachers %}
+  {% for t in teachers %}
+  <div class="card teacher-card">
+    <div class="teacher-head">
+      <div>
+        <h3>{{ t.name }}</h3>
+        <p class="muted">{{ t.department }}{% if t.office %} · {{ t.office }}{% endif %}</p>
+      </div>
+      <span class="badge {{ STATUS_CLASS[t.status] }}">{{ STATUS_LABELS[t.status] }}</span>
+    </div>
+    <p><strong>Consultation hours:</strong>
+      {% for day, times in t.hours.items() %}
+        {{ day }} {{ times[0] }}–{{ times[1] }}{% if not loop.last %}, {% endif %}
+      {% endfor %}
+    </p>
+    <a class="btn btn-primary" href="{{ url_for('book', teacher_id=t.id) }}">Mag-book ng Consultation</a>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">Wala pang verified na teacher. Mag-register muna ang teacher, at ive-verify siya ng AI Admin.</p></div>
+{% endif %}
+{% endblock %}

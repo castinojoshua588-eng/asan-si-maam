@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}History — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>History ng mga Consultation</h2>
+{% if bookings %}
+  {% for b in bookings %}
+  <div class="card">
+    <h3>{{ b.teacher_name if b.teacher_name is defined else b.student_name }}</h3>
+    <p>{{ b.date }} {{ b.time }} — {{ b.purpose }} — <span class="badge badge-{{ b.status }}">{{ b.status }}</span></p>
+    {% if b.decline_reason %}<p class="muted">Dahilan: {{ b.decline_reason }}</p>{% endif %}
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">Wala pang history.</p></div>
+{% endif %}
+{% endblock %}

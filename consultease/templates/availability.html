@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Availability — ASAN SI MAAM{% endblock %}
+{% block content %}
+<div class="card form-card">
+  <h2>I-set ang Availability at Oras</h2>
+  <p class="muted">Status mo ngayon: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></p>
+  <form method="post">
+    <label for="status">Status mo</label>
+    <select id="status" name="status">
+      {% for code, label in STATUS_LABELS.items() %}
+      <option value="{{ code }}" {% if teacher.status == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <h3>Consultation Hours</h3>
+    {% if not has_own_hours %}
+    <p class="muted">Wala ka pang sariling oras na naka-set — kaya ang gamit ngayon ay ang default ng AI Admin (Mon–Fri, 1:00–4:00 PM). Baguhin mo dito kung gusto mo.</p>
+    {% endif %}
+    {% for day in days %}
+    <div class="hours-row">
+      <label class="hours-day"><input type="checkbox" name="on_{{ day }}" {% if day in hours %}checked{% endif %}> {{ day }}</label>
+      <input type="time" name="start_{{ day }}" value="{{ hours[day][0] if day in hours else '13:00' }}">
+      <span>hanggang</span>
+      <input type="time" name="end_{{ day }}" value="{{ hours[day][1] if day in hours else '16:00' }}">
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary">I-save</button>
+  </form>
+</div>
+{% endblock %}

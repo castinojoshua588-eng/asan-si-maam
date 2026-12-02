@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Mag-book — ASAN SI MAAM{% endblock %}
+{% block content %}
+<div class="card form-card">
+  <h2>Mag-book kay {{ teacher.name }}</h2>
+  <p class="muted">{{ teacher.department }}{% if teacher.office %} · {{ teacher.office }}{% endif %} — Status: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></p>
+  <p><strong>Consultation hours:</strong>
+    {% for day, times in hours.items() %}
+      {{ day }} {{ times[0] }}–{{ times[1] }}{% if not loop.last %}, {% endif %}
+    {% endfor %}
+  </p>
+  <form method="post">
+    <label for="date">Date</label>
+    <input type="date" id="date" name="date" required>
+    <label for="time">Oras (sa loob ng consultation hours)</label>
+    <input type="time" id="time" name="time" required>
+    <label for="purpose">Purpose</label>
+    <select id="purpose" name="purpose" required>
+      <option value="">Pumili ka...</option>
+      {% for p in purposes %}
+      <option value="{{ p }}">{{ p }}</option>
+      {% endfor %}
+    </select>
+    <label for="message">Maikling message (optional)</label>
+    <textarea id="message" name="message" rows="3" placeholder="Hal. Gusto ko pong magtanong tungkol sa OOP lesson namin."></textarea>
+    <button type="submit" class="btn btn-primary">I-book na</button>
+  </form>
+  <p class="muted">Paalala: pag hindi sumagot si Ma'am/Sir sa loob ng 24 oras, i-auto-decline ito ng AI Admin para makapag-book ka ulit sa iba.</p>
+</div>
+{% endblock %}

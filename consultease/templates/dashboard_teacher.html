@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Kamusta, {{ session.get('name') }}!</h2>
+<p class="muted">Teacher Dashboard — {{ teacher.department }}{% if teacher.office %} · {{ teacher.office }}{% endif %}</p>
+<div class="card">
+  <h3>Ang status mo ngayon: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></h3>
+  <form method="post" action="{{ url_for('availability') }}" class="inline-form">
+    <label for="quick_status">Baguhin ang status:</label>
+    <select id="quick_status" name="status">
+      {% for code, label in STATUS_LABELS.items() %}
+      <option value="{{ code }}" {% if teacher.status == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">I-set</button>
+  </form>
+  <p class="muted small">Tip: i-set mo ang status mo tuwing nagbabago ang klase mo, para hindi na sayang ang oras ng mga student.</p>
+</div>
+{% if to_mark_done %}
+<div class="card highlight">
+  <h3>Tapos na ba ang mga consultation na ito?</h3>
+  <p class="muted">Lumipas na ang oras ng mga ito. Paki-markahan kung tapos na.</p>
+  <ul class="list">
+    {% for b in to_mark_done %}
+    <li><strong>{{ b.student_name }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }})
+      <form method="post" action="{{ url_for('done_booking', booking_id=b.id) }}" style="display:inline">
+        <button type="submit" class="btn btn-small">Mark as Done</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+<div class="grid-2">
+  <div class="card">
+    <h3>Mga Booking na Naghihintay ({{ pending|length }})</h3>
+    {% if pending %}
+      <ul class="list">
+        {% for b in pending %}
+        <li><strong>{{ b.student_name }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }})<br><span class="muted">{{ b.message }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Walang naghihintay na booking.</p>
+    {% endif %}
+    <a class="btn btn-secondary" href="{{ url_for('teacher_bookings') }}">Tingnan ang Lahat ng Booking</a>
+  </div>
+  <div class="card">
+    <h3>Mga Approved na Consultation ({{ approved|length }})</h3>
+    {% if approved %}
+      <ul class="list">
+        {% for b in approved %}
+        <li><strong>{{ b.student_name }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }})</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Wala pang approved na booking.</p>
+    {% endif %}
+    <a class="btn btn-secondary" href="{{ url_for('availability') }}">I-set ang Availability at Oras</a>
+  </div>
+</div>
+{% endblock %}

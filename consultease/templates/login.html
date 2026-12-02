@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Login — ASAN SI MAAM{% endblock %}
+{% block content %}
+<div class="hero">
+  <h1>ASAN SI MAAM</h1>
+  <p class="tagline">Nasaan si Ma'am? Alamin bago ka pumunta.</p>
+  <p class="hero-sub">Alamin kung available ba si Ma'am o Sir bago ka pumunta sa faculty. Mag-book ka na ng consultation — hindi na sayang ang oras mo.</p>
+</div>
+<div class="card form-card">
+  <h2>Login</h2>
+  <form method="post" action="{{ url_for('login') }}">
+    <label for="identifier">Student Number / Employee ID / Email</label>
+    <input type="text" id="identifier" name="identifier" required placeholder="Hal. 25-1-00418 o juan@vsu.edu.ph">
+    <label for="password">Password</label>
+    <input type="password" id="password" name="password" required>
+    <button type="submit" class="btn btn-primary">Login</button>
+  </form>
+  <p class="muted">Wala ka pang account? <a href="{{ url_for('register') }}">Mag-register ka dito.</a></p>
+  <p class="muted small">Super admin (para sa IT staff lang): username <strong>admin</strong>, password <strong>admin123</strong> — palitan mo ito bago mo i-deploy nang totoo.</p>
+</div>
+{% endblock %}

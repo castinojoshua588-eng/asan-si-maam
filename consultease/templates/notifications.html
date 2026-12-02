@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Notifications — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Notifications</h2>
+<p class="muted">Mula ito sa AI Admin at sa mga booking mo. (In-app notifications ito — walang totoong email na ipinapadala.)</p>
+{% if items %}
+  {% for n in items %}
+  <div class="card"><p>{{ n.message }}</p><p class="muted small">{{ n.created_at }}</p></div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">Wala ka pang notification.</p></div>
+{% endif %}
+{% endblock %}

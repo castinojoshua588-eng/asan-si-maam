@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}My Bookings — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Ang mga Booking Ko</h2>
+{% if bookings %}
+  {% for b in bookings %}
+  <div class="card">
+    <div class="teacher-head">
+      <div>
+        <h3>{{ b.teacher_name }}</h3>
+        <p>{{ b.date }} {{ b.time }} — {{ b.purpose }}</p>
+        {% if b.message %}<p class="muted">“{{ b.message }}”</p>{% endif %}
+        {% if b.status == 'declined' and b.decline_reason %}<p class="muted">Dahilan: {{ b.decline_reason }}</p>{% endif %}
+      </div>
+      <span class="badge badge-{{ b.status }}">{{ b.status }}</span>
+    </div>
+    {% if b.status in ('pending', 'approved') %}
+    <form method="post" action="{{ url_for('cancel_booking', booking_id=b.id) }}">
+      <button type="submit" class="btn btn-danger" onclick="return confirm('Sigurado ka bang i-cancel mo ito?')">I-cancel</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">Wala ka pang booking. <a href="{{ url_for('teachers') }}">Mag-book ka na.</a></p></div>
+{% endif %}
+{% endblock %}

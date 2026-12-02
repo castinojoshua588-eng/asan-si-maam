@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Super Admin Panel</h2>
+<p class="muted">Para lang ito sa VSU IT staff. Ang AI Admin na ang bahala sa araw-araw na verification — dito mo lang nire-review ang mga na-flag at tinatanggal ang mga pekeng account.</p>
+<h3>Mga Na-flag na Registration ({{ flagged|length }})</h3>
+{% if flagged %}
+  {% for f in flagged %}
+  <div class="card">
+    <h3>{{ f.name }} — {{ f.email }}</h3>
+    <p>Employee ID: {{ f.employee_id }} · Department: {{ f.department }}</p>
+    <p class="muted">Dahilan: {{ f.reason }} · {{ f.created_at }}</p>
+    <form method="post" action="{{ url_for('delete_flagged', flag_id=f.id) }}">
+      <button type="submit" class="btn btn-danger">Tanggalin sa Listahan</button>
+    </form>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">Walang na-flag na registration.</p></div>
+{% endif %}
+<h3>Mga Verified na Teacher ({{ teachers|length }})</h3>
+{% if teachers %}
+  {% for t in teachers %}
+  <div class="card">
+    <h3>{{ t.name }} — {{ t.email }}</h3>
+    <p>{{ t.department }}{% if t.office %} · {{ t.office }}{% endif %} · Status: {{ STATUS_LABELS[t.status] }} · {{ t.verification_status }}</p>
+    <form method="post" action="{{ url_for('remove_teacher', teacher_id=t.id) }}" onsubmit="return confirm('Sigurado ka bang tatanggalin mo ang teacher na ito?')">
+      <button type="submit" class="btn btn-danger">Tanggalin ang Account</button>
+    </form>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">Wala pang teacher.</p></div>
+{% endif %}
+{% endblock %}

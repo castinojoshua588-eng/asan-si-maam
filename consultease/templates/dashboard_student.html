@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Kamusta, {{ session.get('name') }}!</h2>
+<p class="muted">Student Dashboard — tingnan mo kung available ba si Ma'am o Sir bago ka pumunta.</p>
+<div class="grid-2">
+  <div class="card">
+    <h3>Mag-book ng Consultation</h3>
+    <p>Tingnan mo ang listahan ng mga teacher at ang status nila.</p>
+    <a class="btn btn-primary" href="{{ url_for('teachers') }}">Tingnan ang mga Teacher</a>
+  </div>
+  <div class="card">
+    <h3>Ang mga Booking Ko</h3>
+    {% if upcoming %}
+      <ul class="list">
+        {% for b in upcoming %}
+        <li><strong>{{ b.teacher_name }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }}) — <span class="badge badge-{{ b.status }}">{{ b.status }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">Wala ka pang booking. Mag-book ka na!</p>
+    {% endif %}
+    <a class="btn btn-secondary" href="{{ url_for('my_bookings') }}">Lahat ng Booking Ko</a>
+  </div>
+</div>
+{% endblock %}
