@@ -38,7 +38,7 @@ DEFAULT_HOURS = {day: ("13:00", "16:00") for day in DAYS[:5]}
 AUTO_DECLINE_REASON = ("Auto-declined by AI Admin: no response "
                        "within 24 hours")
 ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "admin123"  # CHANGE THIS before any real deployment!
+ADMIN_PASSWORD = "vibecode123"  # CHANGE THIS before any real deployment!
 
 
 # ---------------------------------------------------------------- database
