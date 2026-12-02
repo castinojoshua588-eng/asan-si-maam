@@ -56,6 +56,7 @@ body.login-page .hero h1 { color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.45);
 body.login-page .tagline { color: #FDC530; text-shadow: 0 2px 8px rgba(0,0,0,0.45); }
 body.login-page .hero-sub { color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,0.5); }
 body.login-page footer { color: rgba(255,255,255,0.85); }
+body.login-page footer a { color: #FDC530; }
 
 .card {
   background: #fff;

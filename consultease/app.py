@@ -1653,9 +1653,9 @@ def _delete_user_account(db, user_id):
     """Delete a user and every row that belongs to them.
 
     Removes their teacher row (if any), consultation hours, bookings
-    where they are the student or the teacher, notifications, and
-    flagged registrations under their email. Returns the user's name,
-    or None when the user does not exist.
+    where they are the student or the teacher, notifications, login
+    history, and flagged registrations under their email. Returns the
+    user's name, or None when the user does not exist.
     """
     target = db.execute("SELECT name, email FROM users WHERE id = ?",
                         (user_id,)).fetchone()
@@ -1676,6 +1676,7 @@ def _delete_user_account(db, user_id):
     db.execute("DELETE FROM reset_requests WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM bookings WHERE student_id = ?", (user_id,))
     db.execute("DELETE FROM notifications WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM login_history WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM flagged_registrations WHERE email = ?",
                (target["email"],))
     db.execute("DELETE FROM users WHERE id = ?", (user_id,))

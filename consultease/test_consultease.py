@@ -1386,6 +1386,77 @@ r = client.get("/static/img/favicon.ico")
 check("32e favicon serves over HTTP", r.status_code == 200,
       f"status={r.status_code}")
 
+# Test 33 (regression): admin can remove a user who has logged in.
+# v3 added login_history; the delete used to forget it, so the final
+# DELETE FROM users failed with FOREIGN KEY constraint failed (500).
+logout()
+r = client.post("/register/student", data={
+    "name": "Logged Student", "student_number": "25-1-00002",
+    "email": "logged@vsu.edu.ph", "password": "pass1234"},
+    follow_redirects=True)
+check("33a regression student registered",
+      b"Your student account has been created" in r.data)
+login("25-1-00002", "pass1234")  # creates a login_history row
+logout()
+conn = db()
+lsid = conn.execute(
+    "SELECT id FROM users WHERE student_number = '25-1-00002'"
+    ).fetchone()["id"]
+hist_before = conn.execute(
+    "SELECT COUNT(*) c FROM login_history WHERE user_id = ?",
+    (lsid,)).fetchone()["c"]
+conn.close()
+check("33b student has login history before removal", hist_before >= 1)
+login("admin", "admin123")
+r = client.post(f"/admin/user/{lsid}/remove", follow_redirects=True)
+conn = db()
+gone = conn.execute("SELECT id FROM users WHERE id = ?",
+                    (lsid,)).fetchone() is None
+hist_gone = conn.execute(
+    "SELECT COUNT(*) c FROM login_history WHERE user_id = ?",
+    (lsid,)).fetchone()["c"] == 0
+conn.close()
+check("33c admin removes a student who has logged in (no 500)",
+      gone and b"has been removed" in r.data.lower())
+check("33d removed student's login history is deleted too", hist_gone)
+# same for a teacher who has logged in
+r = client.post("/register/teacher", data={
+    "name": "Logged Teacher", "employee_id": "VSU-2002",
+    "department": "Information Technology", "office": "",
+    "email": "logged.teacher@vsu.edu.ph", "password": "teacher123",
+    "gender": "Male", "program": "BSIT"}, follow_redirects=True)
+logout()
+login("logged.teacher@vsu.edu.ph", "teacher123")
+logout()
+login("admin", "admin123")
+conn = db()
+ltid = conn.execute(
+    "SELECT id FROM users WHERE email = 'logged.teacher@vsu.edu.ph'"
+    ).fetchone()["id"]
+conn.close()
+r = client.post(f"/admin/user/{ltid}/remove", follow_redirects=True)
+conn = db()
+gone = conn.execute("SELECT id FROM users WHERE id = ?",
+                    (ltid,)).fetchone() is None
+conn.close()
+check("33e admin removes a teacher who has logged in (no 500)",
+      gone and b"has been removed" in r.data.lower())
+logout()
+
+# Test 34: footer credits the developer with contact info.
+r = client.get("/login")
+check("34a login page footer shows developer credit and contacts",
+      b"Developed by" in r.data and b"JOSHUA JAY CASTINO" in r.data
+      and b"castinojoshua588@gmail.com" in r.data
+      and b"09978327847" in r.data)
+login("25-1-00418", STUDENT_PW)
+r = client.get("/dashboard")
+check("34b dashboard footer shows the same developer credit",
+      b"Developed by" in r.data and b"JOSHUA JAY CASTINO" in r.data
+      and b"mailto:castinojoshua588@gmail.com" in r.data
+      and b"tel:09978327847" in r.data)
+logout()
+
 print(f"\n{len(passed)} passed, {len(failed)} failed")
 if failed:
     print("FAILED:", failed)
