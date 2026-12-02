@@ -1,17 +1,17 @@
-/* ASAN SI MAAM — blue and white theme */
+/* ASAN SI MAAM — VSU green and gold theme (official VSU brand colors) */
 * { box-sizing: border-box; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  background: #f1f5f9;
-  color: #1e293b;
+  background: #F9F7F0;
+  color: #333333;
   line-height: 1.5;
 }
-a { color: #2563eb; text-decoration: none; }
+a { color: #17321A; text-decoration: none; }
 a:hover { text-decoration: underline; }
 
 .topbar {
-  background: #2563eb;
+  background: #17321A;
   color: #fff;
   padding: 12px 20px;
   display: flex;
@@ -19,6 +19,7 @@ a:hover { text-decoration: underline; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  border-bottom: 4px solid #FDC530;
 }
 .brand { color: #fff; font-weight: 800; font-size: 20px; letter-spacing: 1px; }
 .brand span { font-weight: 400; font-size: 13px; opacity: 0.85; }
@@ -29,30 +30,30 @@ a:hover { text-decoration: underline; }
   border-radius: 6px;
   font-size: 14px;
 }
-.topbar nav a:hover { background: rgba(255,255,255,0.18); text-decoration: none; }
+.topbar nav a:hover { background: rgba(253,197,48,0.25); text-decoration: none; }
 
 .container { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
 footer {
   text-align: center;
-  color: #64748b;
+  color: #6B7280;
   font-size: 13px;
   padding: 16px;
 }
 
 .hero { text-align: center; margin: 8px 0 24px; }
-.hero h1 { color: #2563eb; font-size: 40px; margin: 8px 0 4px; letter-spacing: 2px; }
-.tagline { font-size: 18px; font-weight: 700; color: #1e293b; margin: 4px 0; }
-.hero-sub { color: #475569; max-width: 560px; margin: 8px auto; }
+.hero h1 { color: #17321A; font-size: 40px; margin: 8px 0 4px; letter-spacing: 2px; }
+.tagline { font-size: 18px; font-weight: 700; color: #17321A; margin: 4px 0; }
+.hero-sub { color: #555555; max-width: 560px; margin: 8px auto; }
 
 .card {
   background: #fff;
-  border: 1px solid #dbeafe;
+  border: 1px solid #E5DFC8;
   border-radius: 12px;
   padding: 18px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 4px rgba(37,99,235,0.08);
+  box-shadow: 0 1px 4px rgba(23,50,26,0.08);
 }
-.card.highlight { border-color: #f59e0b; background: #fffbeb; }
+.card.highlight { border-color: #FDC530; background: #FFF9E6; }
 .form-card { max-width: 520px; margin: 0 auto; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 640px) {
@@ -61,9 +62,9 @@ footer {
   .topbar nav a { padding: 6px 7px; font-size: 13px; }
 }
 
-h2 { color: #1e3a8a; margin-top: 0; }
-h3 { margin-top: 0; color: #1e3a8a; }
-.muted { color: #64748b; }
+h2 { color: #17321A; margin-top: 0; }
+h3 { margin-top: 0; color: #17321A; }
+.muted { color: #6B7280; }
 .small { font-size: 13px; }
 
 label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 14px; }
@@ -71,15 +72,15 @@ input[type="text"], input[type="email"], input[type="password"],
 input[type="date"], input[type="time"], select, textarea {
   width: 100%;
   padding: 10px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #C9C2A8;
   border-radius: 8px;
   font-size: 15px;
   font-family: inherit;
   background: #fff;
 }
 input:focus, select:focus, textarea:focus {
-  outline: 2px solid #93c5fd;
-  border-color: #2563eb;
+  outline: 2px solid #FDC530;
+  border-color: #17321A;
 }
 textarea { resize: vertical; }
 
@@ -93,9 +94,9 @@ textarea { resize: vertical; }
   cursor: pointer;
   margin-top: 12px;
 }
-.btn-primary { background: #2563eb; color: #fff; }
-.btn-primary:hover { background: #1d4ed8; }
-.btn-secondary { background: #e0eaff; color: #1e40af; }
+.btn-primary { background: #17321A; color: #fff; }
+.btn-primary:hover { background: #0F2410; }
+.btn-secondary { background: #FDEFC3; color: #17321A; }
 .btn-danger { background: #dc2626; color: #fff; }
 .btn-small { padding: 6px 12px; font-size: 13px; margin-top: 4px; }
 
@@ -114,11 +115,11 @@ textarea { resize: vertical; }
 .status-available, .badge-approved, .badge-done { background: #dcfce7; color: #166534; }
 .status-in-class, .badge-pending { background: #fef9c3; color: #854d0e; }
 .status-busy, .badge-declined, .badge-cancelled { background: #fee2e2; color: #991b1b; }
-.status-out { background: #e2e8f0; color: #475569; }
+.status-out { background: #EDEBE3; color: #555555; }
 
 .teacher-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .list { list-style: none; padding: 0; margin: 0; }
-.list li { padding: 8px 0; border-bottom: 1px solid #e2e8f0; }
+.list li { padding: 8px 0; border-bottom: 1px solid #E5DFC8; }
 .list li:last-child { border-bottom: none; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .inline-form label { margin: 0; }
