@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Login — ASAN SI MAAM{% endblock %}
+{% block body_class %}login-page{% endblock %}
 {% block content %}
 <div class="hero">
+  <img class="login-logo" src="{{ url_for('static', filename='img/logo-badge.png') }}" alt="ASAN SI MAAM logo">
   <h1>ASAN SI MAAM</h1>
   <p class="tagline">Nasaan si Ma'am? Alamin bago ka pumunta.</p>
   <p class="hero-sub">Check if Ma'am or Sir is available before you go to the faculty. Book a consultation now — no more wasted trips.</p>
@@ -10,11 +12,12 @@
   <h2>Login</h2>
   <form method="post" action="{{ url_for('login') }}">
     <label for="identifier">Student Number / Employee ID / Email</label>
-    <input type="text" id="identifier" name="identifier" required placeholder="e.g. 25-1-00418 or juan@vsu.edu.ph">
+    <input type="text" id="identifier" name="identifier" required placeholder="e.g. 25-1-00000 or juan@vsu.edu.ph">
     <label for="password">Password</label>
     <input type="password" id="password" name="password" required>
     <button type="submit" class="btn btn-primary">Login</button>
   </form>
+  <p class="muted"><a href="{{ url_for('forgot_password') }}">Forgot password?</a></p>
   <p class="muted">Don't have an account yet? <a href="{{ url_for('register') }}">Register here.</a></p>
 </div>
 {% endblock %}

@@ -22,9 +22,21 @@
   {% for t in teachers %}
   <div class="card teacher-card">
     <div class="teacher-head">
-      <div>
-        <h3>{{ teacher_greeting(t.name, t.gender) }}</h3>
-        <p class="muted">{{ t.department }}{% if t.program %} · {{ t.program }}{% endif %}{% if t.office %} · {{ t.office }}{% endif %}</p>
+      <div class="teacher-card-top">
+        {% if t.photo %}
+        <img class="teacher-photo" src="{{ url_for('static', filename='uploads/teachers/' + t.photo) }}" alt="Photo of {{ teacher_greeting(t.name, t.gender) }}">
+        {% else %}
+        <div class="avatar-fallback">{{ t.name[:1] }}</div>
+        {% endif %}
+        <div>
+          <h3>{{ teacher_greeting(t.name, t.gender) }}</h3>
+          <p class="muted">{{ t.department }}{% if t.program %} · {{ t.program }}{% endif %}{% if t.office %} · {{ t.office }}{% endif %}</p>
+          {% if t.avg_stars is not none %}
+          <p><span class="stars">&#9733; {{ t.avg_stars }}</span> <span class="muted">({{ t.rating_count }} rating{{ 's' if t.rating_count != 1 else '' }})</span></p>
+          {% else %}
+          <p class="muted">No ratings yet.</p>
+          {% endif %}
+        </div>
       </div>
       <span class="badge {{ STATUS_CLASS[t.status] }}">{{ STATUS_LABELS[t.status] }}</span>
     </div>

@@ -4,9 +4,11 @@
 <div class="card form-card">
   <h2>Register as Teacher</h2>
   <p class="muted">The <strong>AI Admin</strong> will verify you: you need a VSU email (@vsu.edu.ph), and your employee ID must be at least 5 characters (letters, numbers, or hyphens only). If you pass, you will automatically appear on the teacher list — no admin approval to wait for.</p>
-  <form method="post">
+  <form method="post" enctype="multipart/form-data">
     <label for="name">Full Name</label>
     <input type="text" id="name" name="name" required placeholder="e.g. Maria Santos">
+    <label for="photo">Profile Photo (JPG or PNG, max 2 MB, optional)</label>
+    <input type="file" id="photo" name="photo" accept=".jpg,.jpeg,.png">
     <label for="gender">Gender</label>
     <select id="gender" name="gender" required>
       <option value="">Select...</option>

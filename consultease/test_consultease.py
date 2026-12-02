@@ -9,6 +9,12 @@ migration on an old-schema DB, English UI spot-check, and the
 database viewer (passwords must never be shown).
 Test 19: admin user management — list all users, remove student and
 teacher accounts with full cleanup, admins can never be removed.
+Tests 20-30 (v3): admin reports + CSV export, calendar week view,
+one-time reminders, ratings, forgot password (admin-assisted and
+email-token paths), double-booking + booked slots on the form,
+teacher photo upload validation, ADMIN_PASSWORD from the
+environment, login/logout history for the admin, and regressions
+(login background, mobile table CSS, new pages return 200).
 """
 import os
 import shutil
@@ -690,6 +696,695 @@ check("16f migration is idempotent (second init_db run does not fail)",
       True)
 os.remove(OLD_DB)
 appmod.app.config["DATABASE"] = TEST_DB
+
+# ================= v3 tests (20-30) =================
+# State at this point: student 25-1-00418 exists, STUDENT_PW is the
+# current student password ("resetpass123" from test 12); teacher
+# Maria Santos (teacher_id) exists; booking b1 (DATE 14:00) is
+# approved; b3 (DATE 13:00) is approved.
+
+# --- Test 20: admin reports page + CSV export ---
+logout()
+login("admin", "admin123")
+r = client.get("/admin/reports")
+check("20a admin reports page loads",
+      r.status_code == 200 and b"Reports" in r.data
+      and b"Bookings per Program" in r.data
+      and b"Bookings per Teacher" in r.data
+      and b"Bookings per Month" in r.data, f"status={r.status_code}")
+check("20b reports show the current month row",
+      datetime.now().strftime("%Y-%m").encode() in r.data)
+r = client.get("/admin/reports/export.csv")
+check("20c admin CSV export works",
+      r.status_code == 200 and b"Booking ID" in r.data
+      and b"Maria Santos" in r.data, f"status={r.status_code}")
+check("20d CSV export has an attachment filename",
+      "asan-si-maam-bookings.csv" in r.headers.get(
+          "Content-Disposition", ""))
+logout()
+login("25-1-00418", STUDENT_PW)
+r = client.get("/admin/reports", follow_redirects=False)
+check("20e student cannot open reports (redirected)",
+      r.status_code == 302, f"status={r.status_code}")
+r = client.get("/admin/reports/export.csv", follow_redirects=False)
+check("20f student cannot export CSV (redirected)",
+      r.status_code == 302, f"status={r.status_code}")
+logout()
+login("maria.santos@vsu.edu.ph", "teacher123")
+r = client.get("/admin/reports", follow_redirects=False)
+check("20g teacher cannot open reports (redirected)",
+      r.status_code == 302, f"status={r.status_code}")
+logout()
+
+# --- Test 21: calendar week view ---
+login("25-1-00418", STUDENT_PW)
+conn = db()
+student_id = conn.execute(
+    "SELECT id FROM users WHERE student_number = '25-1-00418'"
+    ).fetchone()["id"]
+today_str = datetime.now().strftime("%Y-%m-%d")
+conn.execute(
+    "INSERT INTO bookings (student_id, teacher_id, date, time, purpose, "
+    "status, created_at) VALUES (?, ?, ?, '14:00', 'Ask a question', "
+    "'approved', ?)",
+    (student_id, teacher_id, today_str,
+     datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+conn.commit()
+conn.close()
+r = client.get("/calendar")
+check("21a student calendar loads and shows today's booking",
+      r.status_code == 200 and b"Consultation Calendar" in r.data
+      and b"14:00" in r.data and b"Maria Santos" in r.data,
+      f"status={r.status_code}")
+r = client.get("/calendar?week=1")
+check("21b calendar next week loads",
+      r.status_code == 200 and b"Previous Week" in r.data,
+      f"status={r.status_code}")
+logout()
+login("maria.santos@vsu.edu.ph", "teacher123")
+r = client.get("/calendar")
+check("21c teacher calendar shows the student name",
+      r.status_code == 200 and b"Joshua Jay Castino" in r.data,
+      f"status={r.status_code}")
+logout()
+login("admin", "admin123")
+r = client.get("/admin/login-history")
+check("21d admin can open login history (sanity, v3 #10)",
+      r.status_code == 200, f"status={r.status_code}")
+r = client.get("/calendar")
+check("21e admin calendar loads", r.status_code == 200,
+      f"status={r.status_code}")
+logout()
+r = client.get("/calendar", follow_redirects=False)
+check("21f anonymous user cannot open calendar (redirected)",
+      r.status_code == 302 and "/login" in r.headers.get("Location", ""),
+      f"status={r.status_code} loc={r.headers.get('Location')}")
+
+# --- Test 22: one-time reminder for a consultation within 2 hours ---
+login("25-1-00418", STUDENT_PW)
+conn = db()
+student_id = conn.execute(
+    "SELECT id FROM users WHERE student_number = '25-1-00418'"
+    ).fetchone()["id"]
+teacher_user_id = conn.execute(
+    "SELECT user_id FROM teachers WHERE id = ?", (teacher_id,)
+    ).fetchone()["user_id"]
+start = datetime.now() + timedelta(hours=1)
+conn.execute(
+    "INSERT INTO bookings (student_id, teacher_id, date, time, purpose, "
+    "status, created_at) VALUES (?, ?, ?, ?, 'Ask a question', "
+    "'approved', ?)",
+    (student_id, teacher_id, start.strftime("%Y-%m-%d"),
+     start.strftime("%H:%M"),
+     datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+conn.commit()
+rem_booking_id = conn.execute(
+    "SELECT id FROM bookings WHERE student_id = ? AND status = 'approved' "
+    "ORDER BY id DESC LIMIT 1", (student_id,)).fetchone()["id"]
+before_s = conn.execute(
+    "SELECT COUNT(*) c FROM notifications WHERE user_id = ? "
+    "AND message LIKE 'Reminder:%'", (student_id,)).fetchone()["c"]
+before_t = conn.execute(
+    "SELECT COUNT(*) c FROM notifications WHERE user_id = ? "
+    "AND message LIKE 'Reminder:%'", (teacher_user_id,)).fetchone()["c"]
+conn.close()
+r = client.get("/dashboard")  # page load triggers the reminder sweep
+conn = db()
+after_s = conn.execute(
+    "SELECT COUNT(*) c FROM notifications WHERE user_id = ? "
+    "AND message LIKE 'Reminder:%'", (student_id,)).fetchone()["c"]
+after_t = conn.execute(
+    "SELECT COUNT(*) c FROM notifications WHERE user_id = ? "
+    "AND message LIKE 'Reminder:%'", (teacher_user_id,)).fetchone()["c"]
+flag = conn.execute("SELECT reminder_sent FROM bookings WHERE id = ?",
+                    (rem_booking_id,)).fetchone()["reminder_sent"]
+msg = conn.execute(
+    "SELECT message FROM notifications WHERE user_id = ? "
+    "AND message LIKE 'Reminder:%' ORDER BY id DESC LIMIT 1",
+    (student_id,)).fetchone()
+conn.close()
+check("22a reminder created for the student once",
+      after_s == before_s + 1, f"before={before_s} after={after_s}")
+check("22b reminder created for the teacher too",
+      after_t == before_t + 1, f"before={before_t} after={after_t}")
+check("22c reminder message names the teacher",
+      msg is not None and "Maria Santos" in msg["message"], str(msg))
+check("22d reminder_sent flag is set", flag == 1, f"flag={flag}")
+r = client.get("/dashboard")  # second page load: must NOT remind again
+conn = db()
+again_s = conn.execute(
+    "SELECT COUNT(*) c FROM notifications WHERE user_id = ? "
+    "AND message LIKE 'Reminder:%'", (student_id,)).fetchone()["c"]
+conn.close()
+check("22e second page load sends no duplicate reminder",
+      again_s == after_s, f"after={after_s} again={again_s}")
+# A booking starting in 3 hours must NOT be reminded yet.
+conn = db()
+far = datetime.now() + timedelta(hours=3)
+conn.execute(
+    "INSERT INTO bookings (student_id, teacher_id, date, time, purpose, "
+    "status, created_at) VALUES (?, ?, ?, ?, 'Ask a question', "
+    "'approved', ?)",
+    (student_id, teacher_id, far.strftime("%Y-%m-%d"),
+     far.strftime("%H:%M"),
+     datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+far_id = conn.execute(
+    "SELECT id FROM bookings WHERE student_id = ? AND status = 'approved' "
+    "ORDER BY id DESC LIMIT 1", (student_id,)).fetchone()["id"]
+conn.commit()
+conn.close()
+client.get("/dashboard")
+conn = db()
+far_flag = conn.execute("SELECT reminder_sent FROM bookings WHERE id = ?",
+                        (far_id,)).fetchone()["reminder_sent"]
+conn.close()
+check("22f booking starting in 3 hours is not reminded yet",
+      far_flag == 0, f"flag={far_flag}")
+logout()
+
+# --- Test 23: ratings ---
+conn = db()
+conn.execute("UPDATE bookings SET status = 'done' WHERE id = ?",
+             (booking_id,))
+conn.commit()
+conn.close()
+login("25-1-00418", STUDENT_PW)
+r = client.post(f"/bookings/{booking_id}/rate",
+                data={"stars": "5", "comment": "Great consultation!"},
+                follow_redirects=True)
+check("23a student rates a finished booking",
+      b"rating has been saved" in r.data.lower())
+conn = db()
+rating = conn.execute("SELECT * FROM ratings WHERE booking_id = ?",
+                      (booking_id,)).fetchone()
+conn.close()
+check("23b rating row stored (5 stars, comment)",
+      rating is not None and rating["stars"] == 5
+      and rating["comment"] == "Great consultation!",
+      str(dict(rating)) if rating else "no rating")
+r = client.post(f"/bookings/{booking_id}/rate",
+                data={"stars": "4", "comment": "Second try"},
+                follow_redirects=True)
+conn = db()
+count_r = conn.execute(
+    "SELECT COUNT(*) c FROM ratings WHERE booking_id = ?",
+    (booking_id,)).fetchone()["c"]
+conn.close()
+check("23c second rating for the same booking is rejected",
+      count_r == 1 and b"already rated" in r.data.lower())
+r = client.get("/teachers")
+check("23d teacher list shows the average rating",
+      b"5.0" in r.data and b"1 rating" in r.data)
+logout()
+login("maria.santos@vsu.edu.ph", "teacher123")
+r = client.get("/teacher/bookings")
+check("23e teacher sees the rating and comment on their bookings",
+      b"Great consultation!" in r.data)
+r = client.get("/dashboard")
+check("23f teacher dashboard shows average rating",
+      b"5.0" in r.data)
+# A pending booking cannot be rated: make one first.
+conn = db()
+conn.execute(
+    "INSERT INTO bookings (student_id, teacher_id, date, time, purpose, "
+    "status, created_at) VALUES (?, ?, ?, '13:30', 'Ask a question', "
+    "'pending', ?)",
+    (student_id, teacher_id, DATE,
+     datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+conn.commit()
+pend = conn.execute(
+    "SELECT id FROM bookings WHERE student_id = ? AND status = 'pending' "
+    "ORDER BY id DESC LIMIT 1", (student_id,)).fetchone()
+conn.close()
+logout()
+login("25-1-00418", STUDENT_PW)
+if pend is not None:
+    r = client.post(f"/bookings/{pend['id']}/rate",
+                    data={"stars": "5", "comment": "Too early"},
+                    follow_redirects=True)
+    conn = db()
+    pend_rated = conn.execute(
+        "SELECT COUNT(*) c FROM ratings WHERE booking_id = ?",
+        (pend["id"],)).fetchone()["c"]
+    conn.close()
+    check("23g pending booking cannot be rated",
+          pend_rated == 0 and b"only rate" in r.data.lower())
+else:
+    check("23g pending booking cannot be rated (no pending found)",
+          False, "no pending booking in DB")
+logout()
+
+# --- Test 24: forgot password, admin-assisted path (no email) ---
+# Email is NOT configured in tests, so the request must go to the admin.
+r = client.post("/forgot-password",
+                data={"identifier": "25-1-00418"}, follow_redirects=True)
+check("24a forgot-password request accepted without email",
+      b"super admin" in r.data.lower())
+conn = db()
+req = conn.execute(
+    "SELECT * FROM reset_requests WHERE user_id = ? AND used = 0 "
+    "AND token_hash IS NULL ORDER BY id DESC LIMIT 1",
+    (student_id,)).fetchone()
+conn.close()
+check("24b admin-assisted reset request is stored",
+      req is not None, "no reset request row")
+logout()
+login("admin", "admin123")
+r = client.get("/admin")
+check("24c admin panel lists the reset request",
+      b"Password Reset Requests" in r.data
+      and b"Joshua Jay Castino" in r.data)
+r = client.post(f"/admin/reset-requests/{req['id']}/fulfill",
+                data={"new_password": "temp1234"}, follow_redirects=True)
+check("24d admin fulfills the request with a temporary password",
+      b"has been reset" in r.data.lower())
+conn = db()
+used = conn.execute("SELECT used FROM reset_requests WHERE id = ?",
+                    (req["id"],)).fetchone()["used"]
+conn.close()
+check("24e fulfilled request is marked done", used == 1, f"used={used}")
+STUDENT_PW = "temp1234"
+logout()
+r = login("25-1-00418", STUDENT_PW)
+check("24f student can log in with the temporary password",
+      b"My Bookings" in r.data or b"Dashboard" in r.data)
+logout()
+r = client.post("/forgot-password",
+                data={"identifier": "nobody@vsu.edu.ph"},
+                follow_redirects=True)
+check("24g unknown identifier gets the generic message (no leak)",
+      b"If an account" in r.data)
+conn = db()
+ghost = conn.execute(
+    "SELECT COUNT(*) c FROM reset_requests WHERE email = ?",
+    ("nobody@vsu.edu.ph",)).fetchone()["c"]
+conn.close()
+check("24h unknown identifier creates no reset request", ghost == 0)
+
+# --- Test 25: forgot password, email token path (mocked email) ---
+import re as _re
+real_send_email = appmod.send_email
+sent_links = []
+
+
+def fake_send_email(to_email, subject, body):
+    sent_links.append(body)
+    return True
+
+
+appmod.send_email = fake_send_email
+os.environ["MAIL_USERNAME"] = "test@gmail.com"
+os.environ["MAIL_PASSWORD"] = "app-password-here"
+try:
+    r = client.post("/forgot-password",
+                    data={"identifier": "25-1-00418"}, follow_redirects=True)
+    check("25a email path sends a reset link",
+          b"reset link" in r.data.lower() and len(sent_links) == 1)
+    token = None
+    if sent_links:
+        m = _re.search(r"/reset-password/([A-Za-z0-9_\-]+)", sent_links[0])
+        token = m.group(1) if m else None
+    check("25b reset link contains a token", token is not None)
+    conn = db()
+    token_row = conn.execute(
+        "SELECT * FROM reset_requests WHERE user_id = ? AND used = 0 "
+        "AND token_hash IS NOT NULL ORDER BY id DESC LIMIT 1",
+        (student_id,)).fetchone()
+    admin_row = conn.execute(
+        "SELECT COUNT(*) c FROM reset_requests WHERE user_id = ? "
+        "AND used = 0 AND token_hash IS NULL",
+        (student_id,)).fetchone()["c"]
+    conn.close()
+    check("25c token request stored hashed with an expiry",
+          token_row is not None and token_row["expires_at"] is not None
+          and token_row["token_hash"] != token, "no token row")
+    check("25d email path creates no admin-assisted request",
+          admin_row == 0, f"admin_rows={admin_row}")
+    if token:
+        r = client.get(f"/reset-password/{token}")
+        check("25e reset link page loads", r.status_code == 200,
+              f"status={r.status_code}")
+        r = client.post(f"/reset-password/{token}",
+                        data={"new_password": "tokenpass123",
+                              "confirm_password": "tokenpass123"},
+                        follow_redirects=True)
+        check("25f reset with the token works",
+              b"password has been reset" in r.data.lower())
+        STUDENT_PW = "tokenpass123"
+        r = login("25-1-00418", STUDENT_PW)
+        check("25g login works with the token-reset password",
+              b"My Bookings" in r.data or b"Dashboard" in r.data)
+        logout()
+        r = client.get(f"/reset-password/{token}", follow_redirects=True)
+        check("25h used token cannot be used twice",
+              b"invalid or has expired" in r.data.lower())
+    # An expired token is rejected.
+    conn = db()
+    conn.execute(
+        "INSERT INTO reset_requests (user_id, email, token_hash, "
+        "expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+        (student_id, "joshua@vsu.edu.ph",
+         appmod._hash_token("expiredtoken123"),
+         (datetime.now() - timedelta(hours=2)).strftime(
+             "%Y-%m-%d %H:%M:%S"),
+         datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    conn.commit()
+    conn.close()
+    r = client.get("/reset-password/expiredtoken123", follow_redirects=True)
+    check("25i expired token is rejected",
+          b"invalid or has expired" in r.data.lower())
+finally:
+    appmod.send_email = real_send_email
+    os.environ.pop("MAIL_USERNAME", None)
+    os.environ.pop("MAIL_PASSWORD", None)
+
+# --- Test 26: double-booking + booked slots shown on the form ---
+login("25-1-00418", STUDENT_PW)
+r = client.get(f"/book/{teacher_id}")
+check("26a booking form shows already-booked times",
+      b"Already booked" in r.data and b"13:00" in r.data)
+r = client.post(f"/book/{teacher_id}", data={
+    "date": DATE, "time": "13:00", "purpose": "Follow-up",
+    "message": ""}, follow_redirects=True)
+conn = db()
+count_1300 = conn.execute(
+    "SELECT COUNT(*) c FROM bookings WHERE teacher_id = ? AND date = ? "
+    "AND time = '13:00' AND status IN ('pending', 'approved')",
+    (teacher_id, DATE)).fetchone()["c"]
+conn.close()
+check("26b double-booking the same slot is rejected",
+      count_1300 == 1 and b"already booked" in r.data.lower())
+# Same date/time with a DIFFERENT teacher is fine.
+conn = db()
+ana_id = conn.execute(
+    "SELECT t.id FROM teachers t JOIN users u ON u.id = t.user_id "
+    "WHERE u.email = 'ana.cruz@vsu.edu.ph'").fetchone()["id"]
+conn.close()
+r = client.post(f"/book/{ana_id}", data={
+    "date": DATE, "time": "14:00", "purpose": "Ask a question",
+    "message": ""}, follow_redirects=True)
+conn = db()
+ana_booked = conn.execute(
+    "SELECT COUNT(*) c FROM bookings WHERE teacher_id = ? AND date = ? "
+    "AND time = '14:00' AND status = 'pending'",
+    (ana_id, DATE)).fetchone()["c"]
+conn.close()
+check("26c same slot with another teacher is allowed", ana_booked == 1)
+logout()
+
+# --- Test 27: teacher photo upload validation ---
+import base64 as _b64
+import io as _io
+PNG_1X1 = _b64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+    "Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=")
+UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "static", "uploads", "teachers")
+created_photos = []
+
+
+def _photo_path(name):
+    return os.path.join(UPLOAD_DIR, name)
+
+
+r = client.post("/register/teacher", data={
+    "name": "Photo Teacher", "employee_id": "VSU-2001",
+    "department": "Information Technology", "office": "",
+    "email": "photo.teacher@vsu.edu.ph", "password": "teacher123",
+    "gender": "Female", "program": "BSIT",
+    "photo": (_io.BytesIO(PNG_1X1), "photo.png")},
+    content_type="multipart/form-data", follow_redirects=True)
+conn = db()
+photo_row = conn.execute(
+    "SELECT t.photo FROM teachers t JOIN users u ON u.id = t.user_id "
+    "WHERE u.email = 'photo.teacher@vsu.edu.ph'").fetchone()
+conn.close()
+check("27a valid PNG photo accepted on registration",
+      photo_row is not None and photo_row["photo"]
+      and photo_row["photo"].endswith(".png"),
+      str(dict(photo_row)) if photo_row else "no teacher")
+if photo_row and photo_row["photo"]:
+    created_photos.append(photo_row["photo"])
+    check("27b photo file saved under static/uploads/teachers/",
+          os.path.exists(_photo_path(photo_row["photo"])))
+r = client.post("/register/teacher", data={
+    "name": "Exe Teacher", "employee_id": "VSU-2002",
+    "department": "Information Technology", "office": "",
+    "email": "exe.teacher@vsu.edu.ph", "password": "teacher123",
+    "gender": "Male", "program": "BSIT",
+    "photo": (_io.BytesIO(b"MZ fake exe"), "virus.exe")},
+    content_type="multipart/form-data", follow_redirects=True)
+conn = db()
+exe_user = conn.execute("SELECT id FROM users WHERE email = ?",
+                        ("exe.teacher@vsu.edu.ph",)).fetchone()
+conn.close()
+check("27c .exe upload rejected (no account created)",
+      exe_user is None and b"JPG or PNG" in r.data)
+r = client.post("/register/teacher", data={
+    "name": "Fake Teacher", "employee_id": "VSU-2003",
+    "department": "Information Technology", "office": "",
+    "email": "fake.teacher@vsu.edu.ph", "password": "teacher123",
+    "gender": "Male", "program": "BSIT",
+    "photo": (_io.BytesIO(b"this is not an image at all"),
+              "fake.png")},
+    content_type="multipart/form-data", follow_redirects=True)
+conn = db()
+fake_user = conn.execute("SELECT id FROM users WHERE email = ?",
+                         ("fake.teacher@vsu.edu.ph",)).fetchone()
+conn.close()
+check("27d fake PNG (wrong magic bytes) rejected",
+      fake_user is None and b"not a real JPG or PNG" in r.data)
+big = b"\x89PNG\r\n\x1a\n" + b"A" * (2 * 1024 * 1024 + 1)
+r = client.post("/register/teacher", data={
+    "name": "Big Teacher", "employee_id": "VSU-2004",
+    "department": "Information Technology", "office": "",
+    "email": "big.teacher@vsu.edu.ph", "password": "teacher123",
+    "gender": "Male", "program": "BSIT",
+    "photo": (_io.BytesIO(big), "big.png")},
+    content_type="multipart/form-data", follow_redirects=True)
+conn = db()
+big_user = conn.execute("SELECT id FROM users WHERE email = ?",
+                        ("big.teacher@vsu.edu.ph",)).fetchone()
+conn.close()
+check("27e oversized photo (over 2 MB) rejected",
+      big_user is None and b"2 MB or smaller" in r.data)
+login("25-1-00418", STUDENT_PW)
+r = client.get("/teachers")
+check("27f teacher list shows the photo and a default avatar",
+      b"uploads/teachers/" in r.data and b"avatar-fallback" in r.data)
+logout()
+# Teacher updates their photo from the profile page; old file removed.
+login("photo.teacher@vsu.edu.ph", "teacher123")
+r = client.get("/teacher/profile")
+check("27g teacher profile page loads", r.status_code == 200,
+      f"status={r.status_code}")
+old_photo = created_photos[0] if created_photos else None
+r = client.post("/teacher/profile", data={
+    "department": "Information Technology", "office": "Room 9",
+    "photo": (_io.BytesIO(PNG_1X1), "new.png")},
+    content_type="multipart/form-data", follow_redirects=True)
+conn = db()
+new_photo = conn.execute(
+    "SELECT t.photo FROM teachers t JOIN users u ON u.id = t.user_id "
+    "WHERE u.email = 'photo.teacher@vsu.edu.ph'").fetchone()["photo"]
+conn.close()
+check("27h profile photo update saves a new file",
+      new_photo and new_photo != old_photo
+      and os.path.exists(_photo_path(new_photo)))
+if new_photo:
+    created_photos.append(new_photo)
+check("27i old photo file is deleted after update",
+      old_photo is None or not os.path.exists(_photo_path(old_photo)))
+logout()
+for name in created_photos:
+    try:
+        os.remove(_photo_path(name))
+    except OSError:
+        pass
+
+# --- Test 28: ADMIN_PASSWORD comes from the environment ---
+tmpdir = tempfile.mkdtemp()
+try:
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "app.py"), tmpdir)
+    check_script = os.path.join(tmpdir, "check_env_pw.py")
+    with open(check_script, "w", encoding="utf-8") as fh:
+        fh.write(
+            "import os, sqlite3, sys\n"
+            "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
+            "from werkzeug.security import check_password_hash\n"
+            "import app as m\n"
+            "db = sqlite3.connect(os.path.join(\n"
+            "    os.path.dirname(os.path.abspath(__file__)),\n"
+            "    'consultease.db'))\n"
+            "pw = db.execute(\"SELECT password FROM users WHERE \"\n"
+            "                \"email = 'admin'\").fetchone()[0]\n"
+            "print('ENV_OK' if check_password_hash(pw, 'envsecret99')\n"
+            "      else 'ENV_BAD')\n"
+            "print('OLD_OK' if check_password_hash(pw, 'admin123')\n"
+            "      else 'OLD_BAD')\n")
+    env = dict(os.environ, ADMIN_PASSWORD="envsecret99")
+    proc = subprocess.run([sys.executable, check_script], cwd=tmpdir,
+                          capture_output=True, text=True, env=env)
+    check("28a ADMIN_PASSWORD env var seeds the admin password",
+          "ENV_OK" in proc.stdout and "OLD_BAD" in proc.stdout,
+          proc.stdout[:300] + proc.stderr[:200])
+    check("28b no fallback warning when env var is set",
+          "WARNING: ADMIN_PASSWORD is not set" not in proc.stdout,
+          proc.stdout[:200])
+    shutil.rmtree(tmpdir)
+    tmpdir = tempfile.mkdtemp()
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "app.py"), tmpdir)
+    check_script = os.path.join(tmpdir, "check_env_pw.py")
+    with open(check_script, "w", encoding="utf-8") as fh:
+        fh.write("import os, sys\n"
+                 "sys.path.insert(0, os.path.dirname(\n"
+                 "    os.path.abspath(__file__)))\n"
+                 "import app as m\n"
+                 "print('IMPORTED')\n")
+    env2 = {k: v for k, v in os.environ.items()
+            if k != "ADMIN_PASSWORD"}
+    proc = subprocess.run([sys.executable, check_script], cwd=tmpdir,
+                          capture_output=True, text=True, env=env2)
+    check("28c fallback prints a warning when env var is missing",
+          "WARNING: ADMIN_PASSWORD is not set" in proc.stdout,
+          proc.stdout[:300] + proc.stderr[:200])
+finally:
+    shutil.rmtree(tmpdir, ignore_errors=True)
+
+# --- Test 29: login/logout history (v3 #10) ---
+conn = db()
+before_rows = conn.execute("SELECT COUNT(*) c FROM login_history"
+                           ).fetchone()["c"]
+conn.close()
+login("25-1-00418", STUDENT_PW)
+conn = db()
+after_login = conn.execute("SELECT COUNT(*) c FROM login_history"
+                           ).fetchone()["c"]
+new_row = conn.execute(
+    "SELECT * FROM login_history WHERE user_id = (SELECT id FROM users "
+    "WHERE student_number = '25-1-00418') ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+conn.close()
+check("29a login creates a login_history row",
+      after_login == before_rows + 1, f"{before_rows} -> {after_login}")
+check("29b new row has a login time and no logout time yet",
+      new_row is not None and new_row["login_at"]
+      and new_row["logout_at"] is None, str(dict(new_row)) if new_row
+      else "no row")
+logout()
+conn = db()
+closed = conn.execute("SELECT logout_at FROM login_history WHERE id = ?",
+                      (new_row["id"],)).fetchone()["logout_at"]
+conn.close()
+check("29c logout fills logout_at on that same row",
+      closed is not None, f"logout_at={closed}")
+login("25-1-00418", STUDENT_PW)
+conn = db()
+rows_now = conn.execute("SELECT COUNT(*) c FROM login_history"
+                        ).fetchone()["c"]
+old_row = conn.execute("SELECT logout_at FROM login_history WHERE id = ?",
+                       (new_row["id"],)).fetchone()["logout_at"]
+conn.close()
+check("29d second login creates a NEW row (old row kept)",
+      rows_now == after_login + 1 and old_row is not None,
+      f"rows={rows_now} old_logout={old_row}")
+logout()
+login("admin", "admin123")
+r = client.get("/admin/login-history")
+check("29e admin login-history page loads and lists entries",
+      r.status_code == 200 and b"Login History" in r.data
+      and b"Joshua Jay Castino" in r.data
+      and b"Login Time" in r.data, f"status={r.status_code}")
+# Open a fresh student session and do NOT log it out: logging in as
+# the admin next replaces the session, so the student's row stays
+# open — the page must show it as still logged in.
+logout()
+login("25-1-00418", STUDENT_PW)
+login("admin", "admin123")
+r = client.get("/admin/login-history")
+check("29f open session shows 'Still logged in / no logout recorded'",
+      b"Still logged in / no logout recorded" in r.data)
+logout()
+login("25-1-00418", STUDENT_PW)
+r = client.get("/admin/login-history", follow_redirects=False)
+check("29g student cannot open login history (redirected)",
+      r.status_code == 302, f"status={r.status_code}")
+logout()
+
+# --- Test 30: regressions — login background, mobile CSS, new pages ---
+r = client.get("/login")
+check("30a login page still has the login-page background class",
+      b"login-page" in r.data)
+css_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "static", "css", "style.css")
+with open(css_path, encoding="utf-8") as fh:
+    css_text = fh.read()
+check("30b style.css keeps the full-screen login background rules",
+      "body.login-page" in css_text and "login-bg.jpg" in css_text)
+check("30c style.css has mobile table wrappers and photo styles",
+      ".table-wrap" in css_text and ".teacher-photo" in css_text
+      and "@media (max-width: 640px)" in css_text)
+check("30d VSU green/gold theme is intact",
+      "#17321A" in css_text and "#FDC530" in css_text)
+r = client.get("/forgot-password")
+check("30e forgot-password page loads for visitors",
+      r.status_code == 200 and b"Forgot Password" in r.data,
+      f"status={r.status_code}")
+login("maria.santos@vsu.edu.ph", "teacher123")
+r = client.get("/teacher/profile")
+check("30f teacher profile page loads", r.status_code == 200,
+      f"status={r.status_code}")
+r = client.get("/calendar")
+check("30g calendar loads for teachers", r.status_code == 200,
+      f"status={r.status_code}")
+logout()
+login("admin", "admin123")
+r = client.get("/admin/reports")
+check("30h reports page still loads for admin", r.status_code == 200,
+      f"status={r.status_code}")
+logout()
+
+# Test 31: student number must follow the VSU format 00-0-00000.
+for bad_no in ["12345", "25-100418", "25-1-418", "AB-1-00418",
+               "25-1-0041A", "25-1-004180"]:
+    r = client.post("/register/student", data={
+        "name": "Bad Format", "student_number": bad_no,
+        "email": f"bad{bad_no[:4]}@student.edu", "password": "pass1234"},
+        follow_redirects=True)
+    check(f"31a wrong-format student number rejected: {bad_no}",
+          b"must follow the format" in r.data, f"no={bad_no}")
+r = client.post("/register/student", data={
+    "name": "Good Format", "student_number": "25-1-00001",
+    "email": "goodformat@student.edu", "password": "pass1234"},
+    follow_redirects=True)
+check("31b correct-format student number accepted",
+      b"Your student account has been created" in r.data)
+logout()
+
+# Test 32: logo is integrated (badge on login, icon in navbar, favicon).
+import os as _os
+_static = _os.path.join(_os.path.dirname(__file__), "static", "img")
+for _f in ["logo-badge.svg", "logo-badge.png", "logo-icon.svg",
+           "logo-icon.png", "favicon.ico"]:
+    check(f"32a logo file exists: {_f}",
+          _os.path.isfile(_os.path.join(_static, _f)))
+r = client.get("/login")
+check("32b login page shows the badge logo and favicon link",
+      b"logo-badge" in r.data and b"favicon.ico" in r.data)
+login("25-1-00418", STUDENT_PW)
+r = client.get("/dashboard")
+check("32c navbar shows the logo icon when logged in",
+      b"logo-icon" in r.data)
+logout()
+r = client.get("/static/img/logo-badge.png")
+check("32d badge logo serves over HTTP",
+      r.status_code == 200 and r.content_type.startswith("image/"),
+      f"status={r.status_code}")
+r = client.get("/static/img/favicon.ico")
+check("32e favicon serves over HTTP", r.status_code == 200,
+      f"status={r.status_code}")
 
 print(f"\n{len(passed)} passed, {len(failed)} failed")
 if failed:

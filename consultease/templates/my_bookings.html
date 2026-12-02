@@ -12,9 +12,27 @@
         {% if b.message %}<p class="muted">“{{ b.message }}”</p>{% endif %}
         {% if b.teacher_note %}<p><strong>Teacher's note:</strong> {{ b.teacher_note }}</p>
         {% elif b.status == 'declined' and b.decline_reason %}<p class="muted">Reason: {{ b.decline_reason }}</p>{% endif %}
+        {% if b.my_stars is not none %}
+        <p><span class="stars">&#9733; {{ b.my_stars }}</span> <span class="muted">You rated this consultation.{% if b.my_comment %} "{{ b.my_comment }}"{% endif %}</span></p>
+        {% endif %}
       </div>
       <span class="badge badge-{{ b.status }}">{{ b.status }}</span>
     </div>
+    {% if b.can_rate %}
+    <form method="post" action="{{ url_for('rate_booking', booking_id=b.id) }}" class="inline-form" style="margin-top:12px">
+      <label for="stars-{{ b.id }}">Rate this consultation:</label>
+      <select id="stars-{{ b.id }}" name="stars" required>
+        <option value="">Stars...</option>
+        <option value="5">5 — Excellent</option>
+        <option value="4">4 — Good</option>
+        <option value="3">3 — Okay</option>
+        <option value="2">2 — Poor</option>
+        <option value="1">1 — Very poor</option>
+      </select>
+      <input type="text" name="comment" placeholder="Comment (optional)" style="flex:1;min-width:160px">
+      <button type="submit" class="btn btn-primary">Submit Rating</button>
+    </form>
+    {% endif %}
     {% if b.status in ('pending', 'approved') %}
     <form method="post" action="{{ url_for('cancel_booking', booking_id=b.id) }}">
       <button type="submit" class="btn btn-danger" onclick="return confirm('Are you sure you want to cancel this?')">Cancel</button>

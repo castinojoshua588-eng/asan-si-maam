@@ -3,6 +3,30 @@
 {% block content %}
 <h2>Super Admin Panel</h2>
 <p class="muted">This is for VSU IT staff only. The AI Admin handles day-to-day verification — here you only review flagged registrations, remove fake accounts, and reset a user's password when they forget it.</p>
+<p>
+  <a class="btn btn-primary" href="{{ url_for('admin_reports') }}">View Reports &amp; Statistics</a>
+  <a class="btn btn-primary" href="{{ url_for('admin_login_history') }}">View Login History</a>
+</p>
+<h3>Password Reset Requests ({{ reset_requests|length }})</h3>
+<p class="muted">Students and teachers who asked for a password reset while email was not set up. Set a new temporary password for them here and share it with them securely.</p>
+{% if reset_requests %}
+  {% for r in reset_requests %}
+  <div class="card">
+    <h3>{{ r.name }} — {{ r.email }}</h3>
+    <p class="muted">Requested: {{ r.created_at }}</p>
+    <form method="post" action="{{ url_for('fulfill_reset_request', req_id=r.id) }}" class="inline-form" onsubmit="return confirm('Reset the password of {{ r.name }}?')">
+      <label for="new_password_{{ r.id }}">New Temporary Password</label>
+      <input type="text" id="new_password_{{ r.id }}" name="new_password" required minlength="4" style="max-width:220px">
+      <button type="submit" class="btn btn-primary">Reset Password</button>
+    </form>
+    <form method="post" action="{{ url_for('dismiss_reset_request', req_id=r.id) }}" style="display:inline">
+      <button type="submit" class="btn btn-danger">Dismiss</button>
+    </form>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">No pending password reset requests.</p></div>
+{% endif %}
 <h3>Reset a User's Password</h3>
 <div class="card">
   <p class="muted">Passwords are stored encrypted, so nobody can see them — not even you. If a user forgets their password, set a new one here and share it with them securely.</p>

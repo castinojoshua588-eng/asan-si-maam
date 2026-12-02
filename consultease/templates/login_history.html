@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Login History — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Login History</h2>
+<p class="muted">When each user logged in and logged out. A missing logout time means the user closed the browser without logging out — it is never guessed or filled in. Only the super admin can see this page.</p>
+<p><a class="btn btn-secondary" href="{{ url_for('admin_panel') }}">Back to Admin Panel</a></p>
+{% if entries %}
+<div class="table-wrap">
+<table class="report-table">
+  <thead><tr><th>User</th><th>Role</th><th>Login Time</th><th>Logout Time</th><th>Session Length</th></tr></thead>
+  <tbody>
+    {% for e in entries %}
+    <tr>
+      <td>{{ e.name }}</td>
+      <td>{{ e.role|capitalize }}</td>
+      <td>{{ e.login_at }}</td>
+      <td>{% if e.logout_at %}{{ e.logout_at }}{% else %}&mdash;{% endif %}</td>
+      <td>{% if e.duration %}{{ e.duration }}{% else %}<span class="muted">Still logged in / no logout recorded</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="card"><p class="muted">No login history yet.</p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Calendar — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Consultation Calendar</h2>
+<p class="muted">Week of {{ days[0].strftime('%B %d, %Y') }} to {{ days[6].strftime('%B %d, %Y') }}</p>
+<p>
+  <a class="btn btn-secondary" href="{{ url_for('calendar_view', week=week_offset - 1) }}">&#8592; Previous Week</a>
+  {% if week_offset != 0 %}<a class="btn btn-secondary" href="{{ url_for('calendar_view') }}">This Week</a>{% endif %}
+  <a class="btn btn-secondary" href="{{ url_for('calendar_view', week=week_offset + 1) }}">Next Week &#8594;</a>
+</p>
+<div class="table-wrap">
+<table class="calendar-table">
+  <thead>
+    <tr>
+      {% for d in days %}
+      <th class="{% if d == today %}calendar-today{% endif %}">{{ d.strftime('%a') }}<br>{{ d.strftime('%b %d') }}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      {% for d in days %}
+      <td class="{% if d == today %}calendar-today{% endif %}">
+        {% set day_bookings = by_day[d.isoformat()] %}
+        {% if day_bookings %}
+          {% for b in day_bookings %}
+          <p><strong>{{ b.time }}</strong><br>
+            {% if session.get('role') == 'teacher' %}{{ b.student_name }}
+            {% elif session.get('role') == 'student' %}{{ teacher_greeting(b.teacher_name, b.gender) }}
+            {% else %}{{ teacher_greeting(b.teacher_name, b.gender) }} &mdash; {{ b.student_name }}{% endif %}<br>
+            <span class="muted">{{ b.purpose }}</span><br>
+            <span class="badge badge-{{ b.status }}">{{ b.status }}</span></p>
+          {% endfor %}
+        {% else %}
+          <p class="muted">&mdash;</p>
+        {% endif %}
+      </td>
+      {% endfor %}
+    </tr>
+  </tbody>
+</table>
+</div>
+{% endblock %}

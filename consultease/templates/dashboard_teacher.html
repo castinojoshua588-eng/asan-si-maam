@@ -3,6 +3,14 @@
 {% block content %}
 <h2>Hello, {{ teacher_greeting(session.get('name'), teacher.gender) }}!</h2>
 <p class="muted">Teacher Dashboard — {{ teacher.department }}{% if teacher.program %} · {{ teacher.program }}{% endif %}{% if teacher.office %} · {{ teacher.office }}{% endif %}</p>
+<p>
+  {% if avg_stars is not none %}
+  <span class="stars">&#9733; {{ avg_stars }}</span> <span class="muted">average rating ({{ rating_count }} rating{{ 's' if rating_count != 1 else '' }})</span>
+  {% else %}
+  <span class="muted">No ratings yet.</span>
+  {% endif %}
+  <a class="btn btn-secondary" href="{{ url_for('teacher_profile') }}">Edit My Profile</a>
+</p>
 <div class="card">
   <h3>Your current status: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></h3>
   <form method="post" action="{{ url_for('availability') }}" class="inline-form">

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Reports — ASAN SI MAAM{% endblock %}
+{% block content %}
+<h2>Reports &amp; Statistics</h2>
+<p class="muted">An overview of how the system is being used. Only the super admin can see this page.</p>
+<p><a class="btn btn-primary" href="{{ url_for('admin_reports_export') }}">Download Bookings as CSV</a>
+<a class="btn btn-secondary" href="{{ url_for('admin_panel') }}">Back to Admin Panel</a></p>
+
+<div class="grid-2">
+  <div class="card">
+    <h3>Bookings: {{ total_bookings }}</h3>
+    <ul class="list">
+      <li>Pending: <strong>{{ totals.get('pending', 0) }}</strong></li>
+      <li>Approved: <strong>{{ totals.get('approved', 0) }}</strong></li>
+      <li>Declined: <strong>{{ totals.get('declined', 0) }}</strong></li>
+      <li>Done: <strong>{{ totals.get('done', 0) }}</strong></li>
+      <li>Cancelled: <strong>{{ totals.get('cancelled', 0) }}</strong></li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Registered Users</h3>
+    <ul class="list">
+      <li>Students: <strong>{{ user_counts.get('student', 0) }}</strong></li>
+      <li>Teachers: <strong>{{ user_counts.get('teacher', 0) }}</strong></li>
+      <li>Admins: <strong>{{ user_counts.get('admin', 0) }}</strong></li>
+    </ul>
+  </div>
+</div>
+
+<h3>Bookings per Program</h3>
+{% if per_program %}
+<div class="table-wrap">
+<table class="report-table">
+  <thead><tr><th>Program</th><th>Bookings</th></tr></thead>
+  <tbody>
+    {% for row in per_program %}
+    <tr><td>{{ row.program }}</td><td>{{ row.c }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="card"><p class="muted">No bookings yet.</p></div>
+{% endif %}
+
+<h3>Bookings per Teacher (Most-Booked First)</h3>
+{% if per_teacher %}
+<div class="table-wrap">
+<table class="report-table">
+  <thead><tr><th>Teacher</th><th>Total Bookings</th><th>Approved</th></tr></thead>
+  <tbody>
+    {% for row in per_teacher %}
+    <tr><td>{{ teacher_greeting(row.name, row.gender) }}</td><td>{{ row.c }}</td><td>{{ row.approved }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="card"><p class="muted">No bookings yet.</p></div>
+{% endif %}
+
+<h3>Bookings per Month (Last 6 Months)</h3>
+<div class="table-wrap">
+<table class="report-table">
+  <thead><tr><th>Month</th><th>Bookings</th></tr></thead>
+  <tbody>
+    {% for month, count in per_month %}
+    <tr><td>{{ month }}</td><td>{{ count }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

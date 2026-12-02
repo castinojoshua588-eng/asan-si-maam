@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- ASAN SI MAAM logo — Concept 1: Location pin + graduation cap -->
+  <!-- VSU Green #17321A, VSU Gold #FDC530, off-white #F9F7F0 -->
+  <path d="M60 6 C33 6 12 27 12 54 C12 83 60 114 60 114 C60 114 108 83 108 54 C108 27 87 6 60 6 Z" fill="#17321A"/>
+  <circle cx="60" cy="52" r="26" fill="#F9F7F0"/>
+  <!-- graduation cap -->
+  <path d="M60 35 L81 45 L60 55 L39 45 Z" fill="#17321A"/>
+  <path d="M48 50 L48 59 C48 65 72 65 72 59 L72 50 L60 55 Z" fill="#FDC530"/>
+  <line x1="81" y1="45" x2="81" y2="56" stroke="#FDC530" stroke-width="2.5"/>
+  <circle cx="81" cy="58" r="2.5" fill="#FDC530"/>
+</svg>

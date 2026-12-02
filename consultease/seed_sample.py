@@ -7,7 +7,7 @@ This adds 2 sample teachers (verified, VSU emails), 1 sample student,
 and 1 pending booking. Sample logins:
   Teacher: maria.santos@vsu.edu.ph / teacher123 (Female, BSIT)
   Teacher: juan.reyes@vsu.edu.ph / teacher123 (Male, BSIT)
-  Student: student number 25-1-00418 / student123
+  Student: student number 25-1-00001 / student123
 
 To DELETE the sample data, just delete the file consultease.db and run
 python app.py again — a fresh empty database will be created with only
@@ -63,7 +63,7 @@ def main():
         teacher_ids.append(teacher_id)
         print(f"Teacher: {name} ({email}) — {gender}, {program}")
 
-    student_email = "joshua@vsu.edu.ph"
+    student_email = "juan@vsu.edu.ph"
     student = db.execute("SELECT id FROM users WHERE email = ?",
                          (student_email,)).fetchone()
     if student:
@@ -73,10 +73,10 @@ def main():
         cur = db.execute(
             "INSERT INTO users (name, email, password, role, "
             "student_number) VALUES (?, ?, ?, 'student', ?)",
-            ("Joshua Jay Castino", student_email,
-             generate_password_hash("student123"), "25-1-00418"))
+            ("Juan Dela Cruz", student_email,
+             generate_password_hash("student123"), "25-1-00001"))
         student_id = cur.lastrowid
-        print("Student: Joshua Jay Castino (25-1-00418)")
+        print("Student: Juan Dela Cruz (25-1-00001)")
 
     if teacher_ids:
         tomorrow = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")

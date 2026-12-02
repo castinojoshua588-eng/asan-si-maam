@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}ASAN SI MAAM{% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.ico') }}" type="image/x-icon">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <header class="topbar">
-  <a class="brand" href="{{ url_for('dashboard') if session.get('user_id') else url_for('login') }}">ASAN SI MAAM <span>VSU Alangalang</span></a>
+  <a class="brand" href="{{ url_for('dashboard') if session.get('user_id') else url_for('login') }}"><img class="nav-logo" src="{{ url_for('static', filename='img/logo-icon.svg') }}" alt="ASAN SI MAAM logo">ASAN SI MAAM <span>VSU Alangalang</span></a>
   <nav>
     {% if session.get('user_id') %}
       {% if session.get('role') == 'student' %}
@@ -21,7 +22,10 @@
         <a href="{{ url_for('history') }}">History</a>
       {% elif session.get('role') == 'admin' %}
         <a href="{{ url_for('admin_panel') }}">Admin Panel</a>
+        <a href="{{ url_for('admin_reports') }}">Reports</a>
+        <a href="{{ url_for('admin_login_history') }}">Login History</a>
       {% endif %}
+      <a href="{{ url_for('calendar_view') }}">Calendar</a>
       <a href="{{ url_for('notifications') }}">Notifications{% if unread_count %} ({{ unread_count }}){% endif %}</a>
       <a href="{{ url_for('change_password') }}">Change Password</a>
       <a href="{{ url_for('logout') }}">Logout ({{ session.get('name') }})</a>
@@ -39,7 +43,6 @@
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
-<footer>developed by; JOSHUA JAY CASTINO</footer>
-
+<footer>ASAN SI MAAM — VSU Alangalang</footer>
 </body>
 </html>

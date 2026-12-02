@@ -4,7 +4,8 @@ Run from the VS Code terminal, inside the consultease folder:
     python view_database.py
 
 This prints every table: users, teachers, consultation_hours,
-bookings, flagged_registrations, and notifications.
+bookings, flagged_registrations, notifications, ratings,
+reset_requests, and login_history.
 
 IMPORTANT — passwords:
     Passwords are stored ENCRYPTED (hashed) in the database. Nobody
@@ -13,6 +14,8 @@ IMPORTANT — passwords:
     If a user forgets their password, the admin must RESET it from
     the Admin Panel (Admin Panel > Reset a User's Password), or the
     user can change it themselves (Change Password in the top menu).
+    The reset_requests table below also never shows reset tokens —
+    only whether a request is done.
 """
 import os
 import sqlite3
@@ -69,10 +72,11 @@ def main():
     print_table(
         db, "TEACHERS",
         "SELECT t.id, u.name, u.email, t.gender, t.program, "
-        "t.department, t.office, t.status, t.verification_status "
-        "FROM teachers t JOIN users u ON u.id = t.user_id ORDER BY u.name",
+        "t.department, t.office, t.status, t.verification_status, "
+        "t.photo FROM teachers t JOIN users u ON u.id = t.user_id "
+        "ORDER BY u.name",
         ["id", "name", "email", "gender", "program", "department",
-         "office", "status", "verification_status"])
+         "office", "status", "verification_status", "photo"])
 
     print_table(
         db, "CONSULTATION HOURS",
@@ -85,12 +89,37 @@ def main():
         db, "BOOKINGS",
         "SELECT b.id, s.name AS student, u.name AS teacher, b.date, "
         "b.time, b.purpose, b.status, b.teacher_note, b.decline_reason, "
-        "b.created_at FROM bookings b "
+        "b.reminder_sent, b.created_at FROM bookings b "
         "JOIN users s ON s.id = b.student_id "
         "JOIN teachers t ON t.id = b.teacher_id "
         "JOIN users u ON u.id = t.user_id ORDER BY b.date DESC, b.time DESC",
         ["id", "student", "teacher", "date", "time", "purpose", "status",
-         "teacher_note", "decline_reason", "created_at"])
+         "teacher_note", "decline_reason", "reminder_sent", "created_at"])
+
+    print_table(
+        db, "RATINGS",
+        "SELECT r.id, s.name AS student, u.name AS teacher, r.stars, "
+        "r.comment, r.created_at FROM ratings r "
+        "JOIN users s ON s.id = r.student_id "
+        "JOIN teachers t ON t.id = r.teacher_id "
+        "JOIN users u ON u.id = t.user_id ORDER BY r.created_at DESC",
+        ["id", "student", "teacher", "stars", "comment", "created_at"])
+
+    # Reset requests are shown WITHOUT the token hash on purpose —
+    # a token hash must never be printed anywhere.
+    print_table(
+        db, "RESET REQUESTS (token hash is hidden on purpose)",
+        "SELECT r.id, u.name, r.email, r.used, r.expires_at, "
+        "r.created_at FROM reset_requests r "
+        "JOIN users u ON u.id = r.user_id ORDER BY r.created_at DESC",
+        ["id", "name", "email", "used", "expires_at", "created_at"])
+
+    print_table(
+        db, "LOGIN HISTORY",
+        "SELECT h.id, u.name, u.role, h.login_at, h.logout_at "
+        "FROM login_history h JOIN users u ON u.id = h.user_id "
+        "ORDER BY h.login_at DESC, h.id DESC",
+        ["id", "name", "role", "login_at", "logout_at"])
 
     print_table(
         db, "FLAGGED REGISTRATIONS",

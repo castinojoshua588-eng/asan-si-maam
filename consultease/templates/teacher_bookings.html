@@ -12,6 +12,9 @@
         {% if b.message %}<p class="muted">“{{ b.message }}”</p>{% endif %}
         {% if b.teacher_note %}<p><strong>Your note to the student:</strong> {{ b.teacher_note }}</p>
         {% elif b.status == 'declined' and b.decline_reason %}<p class="muted">Reason: {{ b.decline_reason }}</p>{% endif %}
+        {% if b.rating_stars is not none %}
+        <p><span class="stars">&#9733; {{ b.rating_stars }}</span> <span class="muted">from the student{% if b.rating_comment %}: "{{ b.rating_comment }}"{% endif %}</span></p>
+        {% endif %}
       </div>
       <span class="badge badge-{{ b.status }}">{{ b.status }}</span>
     </div>

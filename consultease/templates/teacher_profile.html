@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}My Profile — ASAN SI MAAM{% endblock %}
+{% block content %}
+<div class="card form-card">
+  <h2>My Profile</h2>
+  <p class="muted">Update your profile photo, department, and office. Your photo is shown on the teacher list so students can recognize you.</p>
+  <div style="margin-bottom:16px">
+    {% if teacher.photo %}
+    <img class="teacher-photo-large" src="{{ url_for('static', filename='uploads/teachers/' + teacher.photo) }}" alt="Profile photo of {{ teacher_greeting(session.get('name'), teacher.gender) }}">
+    {% else %}
+    <div class="avatar-fallback avatar-large">{{ session.get('name', '?')[:1] }}</div>
+    {% endif %}
+  </div>
+  <form method="post" enctype="multipart/form-data">
+    <label for="photo">Profile Photo (JPG or PNG, max 2 MB, optional)</label>
+    <input type="file" id="photo" name="photo" accept=".jpg,.jpeg,.png">
+    <label for="department">Department</label>
+    <input type="text" id="department" name="department" required value="{{ teacher.department }}">
+    <label for="office">Office / Room (optional)</label>
+    <input type="text" id="office" name="office" value="{{ teacher.office or '' }}">
+    <button type="submit" class="btn btn-primary">Save Profile</button>
+  </form>
+  <p class="muted"><a href="{{ url_for('dashboard') }}">Back to Dashboard</a></p>
+</div>
+{% endblock %}

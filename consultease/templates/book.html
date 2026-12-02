@@ -3,12 +3,32 @@
 {% block content %}
 <div class="card form-card">
   <h2>Book with {{ teacher_greeting(teacher.name, teacher.gender) }}</h2>
+  <div style="margin-bottom:12px">
+    {% if teacher.photo %}
+    <img class="teacher-photo-large" src="{{ url_for('static', filename='uploads/teachers/' + teacher.photo) }}" alt="Photo of {{ teacher_greeting(teacher.name, teacher.gender) }}">
+    {% else %}
+    <div class="avatar-fallback avatar-large">{{ teacher.name[:1] }}</div>
+    {% endif %}
+  </div>
   <p class="muted">{{ teacher.department }}{% if teacher.program %} · {{ teacher.program }}{% endif %}{% if teacher.office %} · {{ teacher.office }}{% endif %} — Status: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></p>
+  {% if avg_stars is not none %}
+  <p><span class="stars">&#9733; {{ avg_stars }}</span> <span class="muted">({{ rating_count }} rating{{ 's' if rating_count != 1 else '' }})</span></p>
+  {% else %}
+  <p class="muted">No ratings yet.</p>
+  {% endif %}
   <p><strong>Consultation hours:</strong>
     {% for day, times in hours.items() %}
       {{ day }} {{ times[0] }}–{{ times[1] }}{% if not loop.last %}, {% endif %}
     {% endfor %}
   </p>
+  {% if booked_slots %}
+  <p><strong>Already booked times (please pick another time):</strong></p>
+  <ul class="list">
+    {% for date, times in booked_slots.items() %}
+    <li>{{ date }} — {{ times|join(', ') }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   <form method="post">
     <label for="date">Date</label>
     <input type="date" id="date" name="date" required>
