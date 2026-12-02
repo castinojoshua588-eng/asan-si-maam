@@ -5,8 +5,8 @@ Run ONLY if you want to try the system with sample data:
 
 This adds 2 sample teachers (verified, VSU emails), 1 sample student,
 and 1 pending booking. Sample logins:
-  Teacher: maria.santos@vsu.edu.ph / teacher123
-  Teacher: juan.reyes@vsu.edu.ph / teacher123
+  Teacher: maria.santos@vsu.edu.ph / teacher123 (Female, BSIT)
+  Teacher: juan.reyes@vsu.edu.ph / teacher123 (Male, BSIT)
   Student: student number 25-1-00418 / student123
 
 To DELETE the sample data, just delete the file consultease.db and run
@@ -25,23 +25,23 @@ DB = os.path.join(BASE_DIR, "consultease.db")
 
 def main():
     if not os.path.exists(DB):
-        print("Walang database pa. Patakbuhin mo muna: python app.py")
+        print("No database yet. Run the app first: python app.py")
         return
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
 
     teachers = [
         ("Maria Santos", "VSU-1001", "Information Technology",
-         "Faculty Room 2", "maria.santos@vsu.edu.ph"),
+         "Faculty Room 2", "maria.santos@vsu.edu.ph", "Female", "BSIT"),
         ("Juan Reyes", "VSU-1002", "Information Technology",
-         "Faculty Room 3", "juan.reyes@vsu.edu.ph"),
+         "Faculty Room 3", "juan.reyes@vsu.edu.ph", "Male", "BSIT"),
     ]
     teacher_ids = []
-    for name, emp, dept, office, email in teachers:
+    for name, emp, dept, office, email, gender, program in teachers:
         exists = db.execute("SELECT id FROM users WHERE email = ?",
                             (email,)).fetchone()
         if exists:
-            print(f"Mayroon nang {email}, nilaktawan.")
+            print(f"{email} already exists, skipped.")
             continue
         cur = db.execute(
             "INSERT INTO users (name, email, password, role, employee_id) "
@@ -50,8 +50,9 @@ def main():
         user_id = cur.lastrowid
         cur = db.execute(
             "INSERT INTO teachers (user_id, department, office, status, "
-            "verification_status) VALUES (?, ?, ?, 'available', 'verified')",
-            (user_id, dept, office))
+            "verification_status, gender, program) "
+            "VALUES (?, ?, ?, 'available', 'verified', ?, ?)",
+            (user_id, dept, office, gender, program))
         teacher_id = cur.lastrowid
         for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]:
             db.execute(
@@ -60,13 +61,13 @@ def main():
                 "VALUES (?, ?, '13:00', '16:00')",
                 (teacher_id, day))
         teacher_ids.append(teacher_id)
-        print(f"Teacher: {name} ({email})")
+        print(f"Teacher: {name} ({email}) — {gender}, {program}")
 
     student_email = "joshua@vsu.edu.ph"
     student = db.execute("SELECT id FROM users WHERE email = ?",
                          (student_email,)).fetchone()
     if student:
-        print("Mayroon nang sample student, nilaktawan.")
+        print("Sample student already exists, skipped.")
         student_id = student["id"]
     else:
         cur = db.execute(
@@ -87,13 +88,13 @@ def main():
             "INSERT INTO bookings (student_id, teacher_id, date, time, "
             "purpose, message, status, created_at) "
             "VALUES (?, ?, ?, '14:00', 'Ask a question', "
-            "'Gusto ko pong magtanong tungkol sa OOP lesson.', 'pending', ?)",
+            "'I would like to ask about the OOP lesson.', 'pending', ?)",
             (student_id, teacher_ids[0], tomorrow,
              datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-        print(f"Sample booking: {tomorrow} 14:00 kay Maria Santos")
+        print(f"Sample booking: {tomorrow} 14:00 with Maria Santos")
     db.commit()
     db.close()
-    print("Tapos na ang sample data!")
+    print("Sample data added!")
 
 
 if __name__ == "__main__":

@@ -2,11 +2,30 @@
 
 Plain Flask + Python sqlite3. No extra packages beyond Flask.
 Run: python app.py, then open http://127.0.0.1:5000
+
+New in this version:
+- Change password page (any logged-in user) + admin password reset.
+- Real email notifications (Gmail SMTP, optional, via env vars) with
+  graceful fallback to in-app notifications when email is not set up.
+- Teacher gender (Female/Male) with "Ma'am <FirstName>" / "Sir <FirstName>"
+  greetings, teacher notes on approve/decline that students can always see.
+- Program filter (BSIT / BEED / BSA / BSES / Other) + search on the
+  teacher list.
+- All user-facing text is in English.
+- Automatic database migration: older databases get the new columns
+  (teachers.gender, teachers.program, bookings.teacher_note) added
+  without losing any existing data.
+- Super admin user management: the admin panel lists every user
+  (students, teachers, admins) with their details and can remove any
+  student or teacher account, cleaning up all of their related rows.
+  Admin accounts can never be removed.
 """
 import os
 import re
+import smtplib
 import sqlite3
 from datetime import datetime, timedelta
+from email.message import EmailMessage
 
 from flask import (Flask, flash, g, redirect, render_template, request,
                    session, url_for)
@@ -33,12 +52,14 @@ STATUS_CLASS = {
 PURPOSES = ["Ask a question", "Submit requirements", "Follow-up", "Others"]
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
         "Saturday", "Sunday"]
+PROGRAMS = ["BSIT", "BEED", "BSA", "BSES", "Other"]
+GENDERS = ["Female", "Male"]
 # AI Admin's suggested default consultation hours (Mon-Fri, 1:00-4:00 PM)
 DEFAULT_HOURS = {day: ("13:00", "16:00") for day in DAYS[:5]}
 AUTO_DECLINE_REASON = ("Auto-declined by AI Admin: no response "
                        "within 24 hours")
 ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "vibecode123"  # CHANGE THIS before any real deployment!
+ADMIN_PASSWORD = "admin123"  # CHANGE THIS before any real deployment!
 
 
 # ---------------------------------------------------------------- database
@@ -58,8 +79,21 @@ def close_db(exception=None):
         db.close()
 
 
+def _ensure_column(db, table, column, ddl):
+    """Add a column to an existing table if it is missing.
+
+    This is what makes upgrades safe: a database created by an older
+    version of the app gets the new columns added, and all existing
+    data is kept.
+    """
+    cols = [r["name"] for r in
+            db.execute(f"PRAGMA table_info({table})").fetchall()]
+    if column not in cols:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
 def init_db():
-    """Create tables if missing and seed the super admin account."""
+    """Create tables if missing, migrate old databases, and seed admin."""
     db = get_db()
     db.executescript("""
         CREATE TABLE IF NOT EXISTS users (
@@ -78,6 +112,8 @@ def init_db():
             office TEXT DEFAULT '',
             status TEXT NOT NULL DEFAULT 'out',
             verification_status TEXT NOT NULL DEFAULT 'verified',
+            gender TEXT NOT NULL DEFAULT '',
+            program TEXT NOT NULL DEFAULT 'Other',
             FOREIGN KEY (user_id) REFERENCES users(id)
         );
         CREATE TABLE IF NOT EXISTS consultation_hours (
@@ -98,6 +134,7 @@ def init_db():
             message TEXT DEFAULT '',
             status TEXT NOT NULL DEFAULT 'pending',
             decline_reason TEXT DEFAULT '',
+            teacher_note TEXT DEFAULT '',
             created_at TEXT NOT NULL,
             FOREIGN KEY (student_id) REFERENCES users(id),
             FOREIGN KEY (teacher_id) REFERENCES teachers(id)
@@ -120,6 +157,11 @@ def init_db():
             created_at TEXT NOT NULL
         );
     """)
+    # --- Automatic migration for databases made by older versions ---
+    _ensure_column(db, "teachers", "gender", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(db, "teachers", "program",
+                   "TEXT NOT NULL DEFAULT 'Other'")
+    _ensure_column(db, "bookings", "teacher_note", "TEXT DEFAULT ''")
     db.commit()
     # Seed the one super admin account (only if it does not exist yet).
     row = db.execute("SELECT id FROM users WHERE email = ?",
@@ -131,6 +173,54 @@ def init_db():
             ("Super Admin", ADMIN_USERNAME,
              generate_password_hash(ADMIN_PASSWORD)))
         db.commit()
+
+
+# ---------------------------------------------------------------- email
+def send_email(to_email, subject, body):
+    """Send one email via Gmail SMTP. Returns True on success.
+
+    Configured ONLY through environment variables:
+      MAIL_USERNAME - Gmail address (e.g. you@gmail.com)
+      MAIL_PASSWORD - Gmail App Password (NOT your normal Gmail password)
+      MAIL_FROM     - optional "From" address (defaults to MAIL_USERNAME)
+
+    Returns False (and logs a warning) when email is not configured or
+    sending fails. It NEVER raises, so a failed email can never crash
+    a booking or any other request.
+    """
+    username = os.environ.get("MAIL_USERNAME", "").strip()
+    password = os.environ.get("MAIL_PASSWORD", "").strip()
+    if not username or not password or not to_email:
+        return False
+    try:
+        msg = EmailMessage()
+        msg["From"] = os.environ.get("MAIL_FROM", username).strip()
+        msg["To"] = to_email
+        msg["Subject"] = f"[ASAN SI MAAM] {subject}"
+        msg.set_content(body)
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+            server.starttls()
+            server.login(username, password)
+            server.send_message(msg)
+        return True
+    except Exception as exc:  # noqa: BLE001 - email must never crash us
+        app.logger.warning("Email to %s failed: %s", to_email, exc)
+        return False
+
+
+def notify_email(user_id, subject, body):
+    """Email a user by id. Silently does nothing when not configured."""
+    db = get_db()
+    row = db.execute("SELECT email FROM users WHERE id = ?",
+                     (user_id,)).fetchone()
+    if row and row["email"] and "@" in row["email"]:
+        send_email(row["email"], subject, body)
+
+
+def email_configured():
+    """True when the Gmail env vars are set (used by the UI note)."""
+    return bool(os.environ.get("MAIL_USERNAME", "").strip()
+                and os.environ.get("MAIL_PASSWORD", "").strip())
 
 
 # ---------------------------------------------------------------- AI Admin
@@ -181,17 +271,21 @@ def ai_admin_sweep():
         (cutoff,)).fetchall()
     for booking in old:
         db.execute(
-            "UPDATE bookings SET status = 'declined', decline_reason = ? "
-            "WHERE id = ?",
-            (AUTO_DECLINE_REASON, booking["id"]))
+            "UPDATE bookings SET status = 'declined', decline_reason = ?, "
+            "teacher_note = ? WHERE id = ?",
+            (AUTO_DECLINE_REASON, AUTO_DECLINE_REASON, booking["id"]))
         teacher = db.execute(
-            "SELECT u.name FROM teachers t JOIN users u ON u.id = t.user_id "
+            "SELECT u.name, t.gender FROM teachers t "
+            "JOIN users u ON u.id = t.user_id "
             "WHERE t.id = ?", (booking["teacher_id"],)).fetchone()
-        teacher_name = teacher["name"] if teacher else "the teacher"
-        notify(booking["student_id"],
-               f"Your booking with {teacher_name} was auto-declined by the "
-               f"AI Admin: no response within 24 hours. You can book with "
-               f"another teacher.")
+        greeting = (teacher_greeting(teacher["name"], teacher["gender"])
+                    if teacher else "the teacher")
+        message = (f"Your booking with {greeting} was auto-declined by "
+                   f"the AI Admin: no response within 24 hours. You can "
+                   f"book with another teacher.")
+        notify(booking["student_id"], message)
+        notify_email(booking["student_id"], "Booking auto-declined",
+                     message)
     if old:
         db.commit()
 
@@ -202,6 +296,22 @@ def run_ai_admin_sweep():
 
 
 # ---------------------------------------------------------------- helpers
+def teacher_greeting(name, gender):
+    """Return how a teacher is addressed: 'Ma'am Maria' / 'Sir Juan'.
+
+    Uses the teacher's first name. When gender is unknown (teachers
+    registered before this feature existed), falls back to the full name.
+    """
+    if not name:
+        return ""
+    first = name.split()[0]
+    if gender == "Female":
+        return f"Ma'am {first}"
+    if gender == "Male":
+        return f"Sir {first}"
+    return name
+
+
 def current_user():
     if "user_id" not in session:
         return None
@@ -266,7 +376,9 @@ def inject_common():
             (user["id"],)).fetchone()
         unread = row["c"]
     return {"unread_count": unread, "STATUS_LABELS": STATUS_LABELS,
-            "STATUS_CLASS": STATUS_CLASS}
+            "STATUS_CLASS": STATUS_CLASS,
+            "teacher_greeting": teacher_greeting, "PROGRAMS": PROGRAMS,
+            "email_configured": email_configured()}
 
 # ---------------------------------------------------------------- routes
 @app.route("/")
@@ -290,19 +402,44 @@ def login():
             session["user_id"] = user["id"]
             session["role"] = user["role"]
             session["name"] = user["name"]
-            flash(f"Kamusta, {user['name']}!", "success")
+            flash(f"Hello, {user['name']}!", "success")
             if user["role"] == "admin":
                 return redirect(url_for("admin_panel"))
             return redirect(url_for("dashboard"))
-        flash("Mali ang login details mo. Subukan mo ulit.", "error")
+        flash("Incorrect login details. Please try again.", "error")
     return render_template("login.html")
 
 
 @app.route("/logout")
 def logout():
     session.clear()
-    flash("Naka-logout ka na.", "success")
+    flash("You have been logged out.", "success")
     return redirect(url_for("login"))
+
+
+@app.route("/change-password", methods=["GET", "POST"])
+@login_required()
+def change_password():
+    user = current_user()
+    if request.method == "POST":
+        current = request.form.get("current_password", "")
+        new = request.form.get("new_password", "")
+        confirm = request.form.get("confirm_password", "")
+        if not check_password_hash(user["password"], current):
+            flash("Your current password is incorrect.", "error")
+        elif len(new) < 4:
+            flash("The new password must be at least 4 characters.",
+                  "error")
+        elif new != confirm:
+            flash("The new passwords do not match.", "error")
+        else:
+            db = get_db()
+            db.execute("UPDATE users SET password = ? WHERE id = ?",
+                       (generate_password_hash(new), user["id"]))
+            db.commit()
+            flash("Your password has been changed.", "success")
+            return redirect(url_for("dashboard"))
+    return render_template("change_password.html")
 
 
 @app.route("/register")
@@ -318,23 +455,23 @@ def register_student():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         if not name or not student_number or not email or len(password) < 4:
-            flash("Punan mo lahat ng field. Ang password, 4 na letra pataas.",
-                  "error")
+            flash("Please fill in all fields. The password must be at "
+                  "least 4 characters.", "error")
             return render_template("register_student.html")
         db = get_db()
         dup = db.execute(
             "SELECT id FROM users WHERE email = ? OR student_number = ?",
             (email, student_number)).fetchone()
         if dup:
-            flash("May account na gamit ang email o student number na yan.",
-                  "error")
+            flash("An account already exists with that email or student "
+                  "number.", "error")
             return render_template("register_student.html")
         db.execute(
             "INSERT INTO users (name, email, password, role, "
             "student_number) VALUES (?, ?, ?, 'student', ?)",
             (name, email, generate_password_hash(password), student_number))
         db.commit()
-        flash("Nagawa na ang student account mo! Mag-login ka na.",
+        flash("Your student account has been created! Please log in.",
               "success")
         return redirect(url_for("login"))
     return render_template("register_student.html")
@@ -349,10 +486,16 @@ def register_teacher():
         office = request.form.get("office", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
+        gender = request.form.get("gender", "").strip()
+        program = request.form.get("program", "").strip()
+        if gender not in GENDERS:
+            gender = ""
+        if program not in PROGRAMS:
+            program = "Other"
         if (not name or not employee_id or not department or not email
                 or len(password) < 4):
-            flash("Punan mo lahat ng field. Ang password, 4 na letra pataas.",
-                  "error")
+            flash("Please fill in all fields. The password must be at "
+                  "least 4 characters.", "error")
             return render_template("register_teacher.html")
         # --- AI Admin verification ---
         ok, reason = verify_teacher_registration(email, employee_id)
@@ -365,8 +508,8 @@ def register_teacher():
                 (name, email, employee_id, department, reason,
                  datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
             db.commit()
-            flash(f"Hindi na-verify ng AI Admin ang registration mo: "
-                  f"{reason} Na-flag ito para sa super admin review.",
+            flash(f"The AI Admin could not verify your registration: "
+                  f"{reason} It has been flagged for super admin review.",
                   "error")
             return render_template("register_teacher.html")
         cur = db.execute(
@@ -376,8 +519,9 @@ def register_teacher():
         user_id = cur.lastrowid
         cur = db.execute(
             "INSERT INTO teachers (user_id, department, office, status, "
-            "verification_status) VALUES (?, ?, ?, 'out', 'verified')",
-            (user_id, department, office))
+            "verification_status, gender, program) "
+            "VALUES (?, ?, ?, 'out', 'verified', ?, ?)",
+            (user_id, department, office, gender, program))
         teacher_id = cur.lastrowid
         # AI Admin suggests default consultation hours (Mon-Fri 1-4 PM).
         for day, (start, end) in DEFAULT_HOURS.items():
@@ -386,12 +530,13 @@ def register_teacher():
                 "(teacher_id, day, start_time, end_time) VALUES (?, ?, ?, ?)",
                 (teacher_id, day, start, end))
         db.commit()
+        greeting = teacher_greeting(name, gender)
         notify(user_id,
-               "Welcome, Ma'am/Sir! Na-verify ka na ng AI Admin at "
-               "nasa teacher list ka na. Ang status mo ngayon ay Out — "
-               "i-set mo ang availability mo.")
-        flash("Na-verify ka na ng AI Admin! Nasa teacher list ka na. "
-              "Mag-login ka na.", "success")
+               f"Welcome, {greeting}! The AI Admin has verified you and "
+               f"you are now on the teacher list. Your current status is "
+               f"Out — please set your availability.")
+        flash("The AI Admin has verified you! You are now on the teacher "
+              "list. Please log in.", "success")
         return redirect(url_for("login"))
     return render_template("register_teacher.html")
 
@@ -424,7 +569,7 @@ def dashboard():
                                pending=pending, approved=approved,
                                to_mark_done=to_mark_done)
     upcoming = db.execute(
-        "SELECT b.*, u.name AS teacher_name FROM bookings b "
+        "SELECT b.*, u.name AS teacher_name, t.gender FROM bookings b "
         "JOIN teachers t ON t.id = b.teacher_id "
         "JOIN users u ON u.id = t.user_id "
         "WHERE b.student_id = ? AND b.status IN ('pending', 'approved') "
@@ -437,16 +582,29 @@ def dashboard():
 @login_required("student")
 def teachers():
     db = get_db()
-    rows = db.execute(
-        "SELECT t.*, u.name, u.email FROM teachers t "
-        "JOIN users u ON u.id = t.user_id "
-        "WHERE t.verification_status = 'verified' ORDER BY u.name").fetchall()
+    program = request.args.get("program", "All")
+    q = request.args.get("q", "").strip()
+    query = ("SELECT t.*, u.name, u.email FROM teachers t "
+             "JOIN users u ON u.id = t.user_id "
+             "WHERE t.verification_status = 'verified'")
+    params = []
+    if program in PROGRAMS:
+        query += " AND t.program = ?"
+        params.append(program)
+    if q:
+        query += (" AND (u.name LIKE ? OR t.department LIKE ? "
+                  "OR t.program LIKE ?)")
+        params.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
+    query += " ORDER BY u.name"
+    rows = db.execute(query, params).fetchall()
     teachers_with_hours = []
     for row in rows:
         item = dict(row)
         item["hours"] = get_teacher_hours(row["id"])
         teachers_with_hours.append(item)
-    return render_template("teachers.html", teachers=teachers_with_hours)
+    return render_template("teachers.html",
+                           teachers=teachers_with_hours,
+                           selected_program=program, q=q)
 
 
 @app.route("/book/<int:teacher_id>", methods=["GET", "POST"])
@@ -459,9 +617,10 @@ def book(teacher_id):
         "WHERE t.id = ? AND t.verification_status = 'verified'",
         (teacher_id,)).fetchone()
     if teacher is None:
-        flash("Hindi nakita ang teacher na yan.", "error")
+        flash("That teacher was not found.", "error")
         return redirect(url_for("teachers"))
     hours = get_teacher_hours(teacher_id)
+    greeting = teacher_greeting(teacher["name"], teacher["gender"])
     if request.method == "POST":
         date = request.form.get("date", "").strip()
         time = request.form.get("time", "").strip()
@@ -471,30 +630,30 @@ def book(teacher_id):
         try:
             day_name = DAYS[datetime.strptime(date, "%Y-%m-%d").weekday()]
         except ValueError:
-            error = "Mali ang date na nilagay mo."
+            error = "The date you entered is invalid."
             day_name = None
         if error is None:
             if date < datetime.now().strftime("%Y-%m-%d"):
-                error = "Hindi ka pwedeng mag-book sa nakaraang araw."
+                error = "You cannot book a date in the past."
             elif purpose not in PURPOSES:
-                error = "Pumili ka ng purpose."
+                error = "Please choose a purpose."
             elif day_name not in hours:
-                error = (f"Walang consultation hours si {teacher['name']} "
-                         f"tuwing {day_name}.")
+                error = (f"{greeting} has no consultation hours on "
+                         f"{day_name}.")
             else:
                 start, end = hours[day_name]
                 if not (start <= time < end):
-                    error = (f"Ang consultation hours ni {teacher['name']} "
-                             f"tuwing {day_name} ay {start} hanggang {end} "
-                             f"lang. Pumili ka ng oras sa loob nito.")
+                    error = (f"{greeting}'s consultation hours on "
+                             f"{day_name} are only {start} to {end}. "
+                             f"Please choose a time within those hours.")
         if error is None:
             clash = db.execute(
                 "SELECT id FROM bookings WHERE teacher_id = ? AND date = ? "
                 "AND time = ? AND status IN ('pending', 'approved')",
                 (teacher_id, date, time)).fetchone()
             if clash:
-                error = ("May naka-book na kay Ma'am/Sir sa oras na yan. "
-                         "Pumili ka ng ibang oras.")
+                error = (f"Someone is already booked with {greeting} at "
+                         f"that time. Please choose another time.")
         if error:
             flash(error, "error")
             return render_template("book.html", teacher=teacher, hours=hours,
@@ -507,12 +666,14 @@ def book(teacher_id):
             (user["id"], teacher_id, date, time, purpose, message,
              datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
         db.commit()
-        notify(teacher["user_id"],
-               f"May bagong booking si {user['name']} sa iyo sa {date} "
-               f"{time} ({purpose}). Paki-approve o decline sa loob ng "
-               f"24 oras.")
-        flash("Na-book mo na! Hinihintay na lang ang sagot ni Ma'am/Sir.",
-              "success")
+        message_to_teacher = (
+            f"New booking from {user['name']} on {date} {time} "
+            f"({purpose}). Please approve or decline within 24 hours.")
+        notify(teacher["user_id"], message_to_teacher)
+        notify_email(teacher["user_id"], "New booking request",
+                     message_to_teacher)
+        flash("Your booking is done! Now just wait for the teacher's "
+              "reply.", "success")
         return redirect(url_for("my_bookings"))
     return render_template("book.html", teacher=teacher, hours=hours,
                            purposes=PURPOSES)
@@ -524,7 +685,7 @@ def my_bookings():
     user = current_user()
     db = get_db()
     bookings = db.execute(
-        "SELECT b.*, u.name AS teacher_name FROM bookings b "
+        "SELECT b.*, u.name AS teacher_name, t.gender FROM bookings b "
         "JOIN teachers t ON t.id = b.teacher_id "
         "JOIN users u ON u.id = t.user_id "
         "WHERE b.student_id = ? ORDER BY b.date DESC, b.time DESC",
@@ -541,9 +702,9 @@ def cancel_booking(booking_id):
         "SELECT * FROM bookings WHERE id = ? AND student_id = ?",
         (booking_id, user["id"])).fetchone()
     if booking is None:
-        flash("Hindi nakita ang booking na yan.", "error")
+        flash("That booking was not found.", "error")
     elif booking["status"] not in ("pending", "approved"):
-        flash("Hindi na pwedeng i-cancel ang booking na yan.", "error")
+        flash("That booking can no longer be cancelled.", "error")
     else:
         db.execute("UPDATE bookings SET status = 'cancelled' WHERE id = ?",
                    (booking_id,))
@@ -551,10 +712,10 @@ def cancel_booking(booking_id):
             "SELECT user_id FROM teachers WHERE id = ?",
             (booking["teacher_id"],)).fetchone()
         notify(teacher["user_id"],
-               f"Kinansela ni {user['name']} ang booking niya sa "
+               f"{user['name']} cancelled their booking on "
                f"{booking['date']} {booking['time']}.")
         db.commit()
-        flash("Na-cancel na ang booking mo.", "success")
+        flash("Your booking has been cancelled.", "success")
     return redirect(url_for("my_bookings"))
 
 
@@ -576,14 +737,16 @@ def teacher_bookings():
 @app.route("/teacher/bookings/<int:booking_id>/approve", methods=["POST"])
 @login_required("teacher")
 def approve_booking(booking_id):
-    return _decide_booking(booking_id, "approved", "")
+    note = request.form.get("note", "").strip()
+    return _decide_booking(booking_id, "approved", "", note)
 
 
 @app.route("/teacher/bookings/<int:booking_id>/decline", methods=["POST"])
 @login_required("teacher")
 def decline_booking(booking_id):
     reason = request.form.get("reason", "").strip() or "No reason given"
-    return _decide_booking(booking_id, "declined", reason)
+    note = request.form.get("note", "").strip()
+    return _decide_booking(booking_id, "declined", reason, note)
 
 
 @app.route("/teacher/bookings/<int:booking_id>/done", methods=["POST"])
@@ -598,18 +761,18 @@ def done_booking(booking_id):
         "AND status = 'approved'",
         (booking_id, teacher["id"])).fetchone()
     if booking is None:
-        flash("Hindi nakita ang booking na yan.", "error")
+        flash("That booking was not found.", "error")
     else:
         db.execute("UPDATE bookings SET status = 'done' WHERE id = ?",
                    (booking_id,))
         notify(booking["student_id"],
-               "Na-markahan nang Done ang consultation mo. Salamat!")
+               "Your consultation has been marked as Done. Thank you!")
         db.commit()
-        flash("Na-markahan nang Done ang consultation.", "success")
+        flash("The consultation has been marked as Done.", "success")
     return redirect(url_for("teacher_bookings"))
 
 
-def _decide_booking(booking_id, status, reason):
+def _decide_booking(booking_id, status, reason, note=""):
     user = current_user()
     db = get_db()
     teacher = db.execute("SELECT * FROM teachers WHERE user_id = ?",
@@ -619,25 +782,39 @@ def _decide_booking(booking_id, status, reason):
         "AND status = 'pending'",
         (booking_id, teacher["id"])).fetchone()
     if booking is None:
-        flash("Hindi nakita ang booking na yan, o hindi na ito pending.",
+        flash("That booking was not found, or it is no longer pending.",
               "error")
     else:
+        # The teacher's note is always shown to the student, whether the
+        # booking is approved or declined. On a decline with no note,
+        # the reason itself becomes the note.
+        teacher_note = note or (reason if status == "declined" else "")
         db.execute(
-            "UPDATE bookings SET status = ?, decline_reason = ? WHERE id = ?",
-            (status, reason, booking_id))
+            "UPDATE bookings SET status = ?, decline_reason = ?, "
+            "teacher_note = ? WHERE id = ?",
+            (status, reason, teacher_note, booking_id))
         student = db.execute("SELECT name FROM users WHERE id = ?",
                              (booking["student_id"],)).fetchone()
+        greeting = teacher_greeting(user["name"], teacher["gender"])
         if status == "approved":
-            notify(booking["student_id"],
-                   f"Na-approve ni {user['name']} ang booking mo sa "
-                   f"{booking['date']} {booking['time']}. Kita-kits!")
-            flash(f"Na-approve mo ang booking ni {student['name']}.",
+            message = (f"{greeting} approved your booking on "
+                       f"{booking['date']} {booking['time']}. See you "
+                       f"there!")
+            if teacher_note:
+                message += f" Note from {greeting}: {teacher_note}"
+            notify(booking["student_id"], message)
+            notify_email(booking["student_id"], "Booking approved", message)
+            flash(f"You approved the booking of {student['name']}.",
                   "success")
         else:
-            notify(booking["student_id"],
-                   f"Na-decline ni {user['name']} ang booking mo sa "
-                   f"{booking['date']} {booking['time']}. Dahilan: {reason}")
-            flash(f"Na-decline mo ang booking ni {student['name']}.",
+            message = (f"{greeting} declined your booking on "
+                       f"{booking['date']} {booking['time']}. "
+                       f"Reason: {reason}")
+            if teacher_note and teacher_note != reason:
+                message += f" Note from {greeting}: {teacher_note}"
+            notify(booking["student_id"], message)
+            notify_email(booking["student_id"], "Booking declined", message)
+            flash(f"You declined the booking of {student['name']}.",
                   "success")
         db.commit()
     return redirect(url_for("teacher_bookings"))
@@ -671,8 +848,8 @@ def availability():
                         (teacher["id"], day, start, end))
                     saved += 1
         db.commit()
-        flash(f"Na-update ang status mo ({STATUS_LABELS[status]}) at "
-              f"consultation hours mo ({saved} araw).", "success")
+        flash(f"Your status ({STATUS_LABELS[status]}) and consultation "
+              f"hours ({saved} days) have been updated.", "success")
         return redirect(url_for("dashboard"))
     hours = get_teacher_hours(teacher["id"])
     has_own_hours = db.execute(
@@ -698,7 +875,7 @@ def history():
             (teacher["id"],)).fetchall()
     else:
         bookings = db.execute(
-            "SELECT b.*, u.name AS teacher_name FROM bookings b "
+            "SELECT b.*, u.name AS teacher_name, t.gender FROM bookings b "
             "JOIN teachers t ON t.id = b.teacher_id "
             "JOIN users u ON u.id = t.user_id "
             "WHERE b.student_id = ? AND b.status IN ('done', 'cancelled', "
@@ -733,7 +910,19 @@ def admin_panel():
     teachers = db.execute(
         "SELECT t.*, u.name, u.email FROM teachers t "
         "JOIN users u ON u.id = t.user_id ORDER BY u.name").fetchall()
-    return render_template("admin.html", flagged=flagged, teachers=teachers)
+    users = db.execute(
+        "SELECT id, name, email, role FROM users ORDER BY role, name"
+        ).fetchall()
+    # Every registered user, with teacher details joined in when the
+    # user is a teacher. The password column is NEVER selected here.
+    all_users = db.execute(
+        "SELECT u.id, u.name, u.email, u.role, u.student_number, "
+        "u.employee_id, t.department, t.program, t.gender, t.status "
+        "FROM users u LEFT JOIN teachers t ON t.user_id = u.id "
+        "ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'teacher' THEN 1 "
+        "ELSE 2 END, u.name").fetchall()
+    return render_template("admin.html", flagged=flagged, teachers=teachers,
+                           users=users, all_users=all_users)
 
 
 @app.route("/admin/flagged/<int:flag_id>/delete", methods=["POST"])
@@ -742,7 +931,27 @@ def delete_flagged(flag_id):
     db = get_db()
     db.execute("DELETE FROM flagged_registrations WHERE id = ?", (flag_id,))
     db.commit()
-    flash("Natanggal na ang flagged registration.", "success")
+    flash("The flagged registration has been removed.", "success")
+    return redirect(url_for("admin_panel"))
+
+
+@app.route("/admin/user/<int:user_id>/reset-password", methods=["POST"])
+@login_required("admin")
+def reset_user_password(user_id):
+    new_password = request.form.get("new_password", "")
+    db = get_db()
+    target = db.execute("SELECT name, email FROM users WHERE id = ?",
+                        (user_id,)).fetchone()
+    if target is None:
+        flash("That user was not found.", "error")
+    elif len(new_password) < 4:
+        flash("The new password must be at least 4 characters.", "error")
+    else:
+        db.execute("UPDATE users SET password = ? WHERE id = ?",
+                   (generate_password_hash(new_password), user_id))
+        db.commit()
+        flash(f"The password of {target['name']} has been reset. Please "
+              f"share the new password with them securely.", "success")
     return redirect(url_for("admin_panel"))
 
 
@@ -750,21 +959,59 @@ def delete_flagged(flag_id):
 @login_required("admin")
 def remove_teacher(teacher_id):
     db = get_db()
-    teacher = db.execute("SELECT * FROM teachers WHERE id = ?",
+    teacher = db.execute("SELECT user_id FROM teachers WHERE id = ?",
                          (teacher_id,)).fetchone()
     if teacher is None:
-        flash("Hindi nakita ang teacher na yan.", "error")
+        flash("That teacher was not found.", "error")
     else:
+        name = _delete_user_account(db, teacher["user_id"])
+        flash(f"The account of {name} has been removed.", "success")
+    return redirect(url_for("admin_panel"))
+
+
+def _delete_user_account(db, user_id):
+    """Delete a user and every row that belongs to them.
+
+    Removes their teacher row (if any), consultation hours, bookings
+    where they are the student or the teacher, notifications, and
+    flagged registrations under their email. Returns the user's name,
+    or None when the user does not exist.
+    """
+    target = db.execute("SELECT name, email FROM users WHERE id = ?",
+                        (user_id,)).fetchone()
+    if target is None:
+        return None
+    teacher = db.execute("SELECT id FROM teachers WHERE user_id = ?",
+                         (user_id,)).fetchone()
+    if teacher is not None:
         db.execute("DELETE FROM bookings WHERE teacher_id = ?",
-                   (teacher_id,))
+                   (teacher["id"],))
         db.execute("DELETE FROM consultation_hours WHERE teacher_id = ?",
-                   (teacher_id,))
-        db.execute("DELETE FROM notifications WHERE user_id = ?",
-                   (teacher["user_id"],))
-        db.execute("DELETE FROM teachers WHERE id = ?", (teacher_id,))
-        db.execute("DELETE FROM users WHERE id = ?", (teacher["user_id"],))
-        db.commit()
-        flash("Natanggal na ang teacher account.", "success")
+                   (teacher["id"],))
+        db.execute("DELETE FROM teachers WHERE id = ?", (teacher["id"],))
+    db.execute("DELETE FROM bookings WHERE student_id = ?", (user_id,))
+    db.execute("DELETE FROM notifications WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM flagged_registrations WHERE email = ?",
+               (target["email"],))
+    db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    db.commit()
+    return target["name"]
+
+
+@app.route("/admin/user/<int:user_id>/remove", methods=["POST"])
+@login_required("admin")
+def remove_user(user_id):
+    db = get_db()
+    me = current_user()
+    target = db.execute("SELECT id, name, role FROM users WHERE id = ?",
+                        (user_id,)).fetchone()
+    if target is None:
+        flash("That user was not found.", "error")
+    elif target["role"] == "admin" or target["id"] == me["id"]:
+        flash("Admin accounts cannot be removed.", "error")
+    else:
+        name = _delete_user_account(db, user_id)
+        flash(f"The account of {name} has been removed.", "success")
     return redirect(url_for("admin_panel"))
 
 

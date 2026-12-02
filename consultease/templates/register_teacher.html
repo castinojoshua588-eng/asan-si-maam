@@ -1,24 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Register bilang Teacher — ASAN SI MAAM{% endblock %}
+{% block title %}Register as Teacher — ASAN SI MAAM{% endblock %}
 {% block content %}
 <div class="card form-card">
-  <h2>Register bilang Teacher</h2>
-  <p class="muted">Ive-verify ka ng <strong>AI Admin</strong>: kailangan VSU email (@vsu.edu.ph), at ang employee ID mo ay 5 na karakter pataas (letra, numero, o hyphen lang). Pag pumasa ka, matik ka nang nasa teacher list — walang hihintaying admin.</p>
+  <h2>Register as Teacher</h2>
+  <p class="muted">The <strong>AI Admin</strong> will verify you: you need a VSU email (@vsu.edu.ph), and your employee ID must be at least 5 characters (letters, numbers, or hyphens only). If you pass, you will automatically appear on the teacher list — no admin approval to wait for.</p>
   <form method="post">
-    <label for="name">Buong Pangalan</label>
-    <input type="text" id="name" name="name" required placeholder="Hal. Maria Santos">
+    <label for="name">Full Name</label>
+    <input type="text" id="name" name="name" required placeholder="e.g. Maria Santos">
+    <label for="gender">Gender</label>
+    <select id="gender" name="gender" required>
+      <option value="">Select...</option>
+      <option value="Female">Female</option>
+      <option value="Male">Male</option>
+    </select>
+    <label for="program">Program</label>
+    <select id="program" name="program" required>
+      <option value="">Select...</option>
+      {% for p in PROGRAMS %}
+      <option value="{{ p }}">{{ p }}</option>
+      {% endfor %}
+    </select>
     <label for="employee_id">Employee ID</label>
-    <input type="text" id="employee_id" name="employee_id" required placeholder="Hal. VSU-1001">
+    <input type="text" id="employee_id" name="employee_id" required placeholder="e.g. VSU-1001">
     <label for="department">Department</label>
-    <input type="text" id="department" name="department" required placeholder="Hal. Information Technology">
+    <input type="text" id="department" name="department" required placeholder="e.g. Information Technology">
     <label for="office">Office / Room (optional)</label>
-    <input type="text" id="office" name="office" placeholder="Hal. Faculty Room 2">
+    <input type="text" id="office" name="office" placeholder="e.g. Faculty Room 2">
     <label for="email">VSU Email</label>
-    <input type="email" id="email" name="email" required placeholder="Hal. maria.santos@vsu.edu.ph">
-    <label for="password">Password (4 na letra pataas)</label>
+    <input type="email" id="email" name="email" required placeholder="e.g. maria.santos@vsu.edu.ph">
+    <label for="password">Password (at least 4 characters)</label>
     <input type="password" id="password" name="password" required minlength="4">
-    <button type="submit" class="btn btn-primary">Mag-register</button>
+    <button type="submit" class="btn btn-primary">Register</button>
   </form>
-  <p class="muted">May account ka na? <a href="{{ url_for('login') }}">Mag-login ka dito.</a></p>
+  <p class="muted">Already have an account? <a href="{{ url_for('login') }}">Log in here.</a></p>
 </div>
 {% endblock %}

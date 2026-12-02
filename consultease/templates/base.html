@@ -23,6 +23,7 @@
         <a href="{{ url_for('admin_panel') }}">Admin Panel</a>
       {% endif %}
       <a href="{{ url_for('notifications') }}">Notifications{% if unread_count %} ({{ unread_count }}){% endif %}</a>
+      <a href="{{ url_for('change_password') }}">Change Password</a>
       <a href="{{ url_for('logout') }}">Logout ({{ session.get('name') }})</a>
     {% else %}
       <a href="{{ url_for('login') }}">Login</a>
@@ -38,7 +39,6 @@
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
-<footer>ASAN SI MAAM — VSU Alangalang </footer>
-<footer>Developed by: <a href=" castinojoshua588@gmail.com">JOSHUA JAY CASTINO</a></footer>
+<footer>ASAN SI MAAM — VSU Alangalang</footer>
 </body>
 </html>

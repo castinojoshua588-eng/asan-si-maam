@@ -1,19 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Register bilang Student — ASAN SI MAAM{% endblock %}
+{% block title %}Register as Student — ASAN SI MAAM{% endblock %}
 {% block content %}
 <div class="card form-card">
-  <h2>Register bilang Student</h2>
+  <h2>Register as Student</h2>
   <form method="post">
-    <label for="name">Buong Pangalan</label>
-    <input type="text" id="name" name="name" required placeholder="Hal. Joshua Jay Castino">
+    <label for="name">Full Name</label>
+    <input type="text" id="name" name="name" required placeholder="e.g. Joshua Jay Castino">
     <label for="student_number">Student Number</label>
-    <input type="text" id="student_number" name="student_number" required placeholder="Hal. 25-1-00418">
+    <input type="text" id="student_number" name="student_number" required placeholder="e.g. 25-1-00418">
     <label for="email">Email</label>
-    <input type="email" id="email" name="email" required placeholder="Hal. joshua@vsu.edu.ph">
-    <label for="password">Password (4 na letra pataas)</label>
+    <input type="email" id="email" name="email" required placeholder="e.g. joshua@vsu.edu.ph">
+    <label for="password">Password (at least 4 characters)</label>
     <input type="password" id="password" name="password" required minlength="4">
-    <button type="submit" class="btn btn-primary">Gumawa ng Account</button>
+    <button type="submit" class="btn btn-primary">Create Account</button>
   </form>
-  <p class="muted">May account ka na? <a href="{{ url_for('login') }}">Mag-login ka dito.</a></p>
+  <p class="muted">Already have an account? <a href="{{ url_for('login') }}">Log in here.</a></p>
 </div>
 {% endblock %}

@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Register — ASAN SI MAAM{% endblock %}
 {% block content %}
-<h2>Mag-register</h2>
-<p class="muted">Pumili ka kung sino ka:</p>
+<h2>Register</h2>
+<p class="muted">Choose who you are:</p>
 <div class="grid-2">
   <div class="card">
-    <h3>Student ako</h3>
-    <p>Mag-book ng consultation sa teacher mo.</p>
-    <a class="btn btn-primary" href="{{ url_for('register_student') }}">Register bilang Student</a>
+    <h3>I am a Student</h3>
+    <p>Book a consultation with your teacher.</p>
+    <a class="btn btn-primary" href="{{ url_for('register_student') }}">Register as Student</a>
   </div>
   <div class="card">
-    <h3>Teacher ako</h3>
-    <p>Mag-register gamit ang VSU email at employee ID mo. Ive-verify ka ng AI Admin, at matik ka nang nasa teacher list.</p>
-    <a class="btn btn-primary" href="{{ url_for('register_teacher') }}">Register bilang Teacher</a>
+    <h3>I am a Teacher</h3>
+    <p>Register with your VSU email and employee ID. The AI Admin will verify you, and you will automatically appear on the teacher list.</p>
+    <a class="btn btn-primary" href="{{ url_for('register_teacher') }}">Register as Teacher</a>
   </div>
 </div>
 {% endblock %}

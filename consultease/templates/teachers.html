@@ -1,15 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Mga Teacher — ASAN SI MAAM{% endblock %}
+{% block title %}Teachers — ASAN SI MAAM{% endblock %}
 {% block content %}
-<h2>Mga Teacher</h2>
-<p class="muted">Tingnan mo kung available ba si Ma'am o Sir bago ka pumunta.</p>
+<h2>Teachers</h2>
+<p class="muted">Check if Ma'am or Sir is available before you go.</p>
+<div class="card">
+  <form method="get" action="{{ url_for('teachers') }}" class="inline-form">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search by name, department, or program..." style="flex:1;min-width:200px">
+    <input type="hidden" name="program" value="{{ selected_program }}">
+    <button type="submit" class="btn btn-primary">Search</button>
+    {% if q or selected_program != 'All' %}<a class="btn btn-secondary" href="{{ url_for('teachers') }}">Clear</a>{% endif %}
+  </form>
+  <p style="margin-top:12px">
+    <strong>Program:</strong>
+    <a class="btn btn-small {% if selected_program == 'All' %}btn-primary{% else %}btn-secondary{% endif %}" href="{{ url_for('teachers', q=q) }}">All</a>
+    {% for p in PROGRAMS %}
+    <a class="btn btn-small {% if selected_program == p %}btn-primary{% else %}btn-secondary{% endif %}" href="{{ url_for('teachers', program=p, q=q) }}">{{ p }}</a>
+    {% endfor %}
+  </p>
+</div>
 {% if teachers %}
   {% for t in teachers %}
   <div class="card teacher-card">
     <div class="teacher-head">
       <div>
-        <h3>{{ t.name }}</h3>
-        <p class="muted">{{ t.department }}{% if t.office %} · {{ t.office }}{% endif %}</p>
+        <h3>{{ teacher_greeting(t.name, t.gender) }}</h3>
+        <p class="muted">{{ t.department }}{% if t.program %} · {{ t.program }}{% endif %}{% if t.office %} · {{ t.office }}{% endif %}</p>
       </div>
       <span class="badge {{ STATUS_CLASS[t.status] }}">{{ STATUS_LABELS[t.status] }}</span>
     </div>
@@ -18,10 +33,10 @@
         {{ day }} {{ times[0] }}–{{ times[1] }}{% if not loop.last %}, {% endif %}
       {% endfor %}
     </p>
-    <a class="btn btn-primary" href="{{ url_for('book', teacher_id=t.id) }}">Mag-book ng Consultation</a>
+    <a class="btn btn-primary" href="{{ url_for('book', teacher_id=t.id) }}">Book a Consultation</a>
   </div>
   {% endfor %}
 {% else %}
-  <div class="card"><p class="muted">Wala pang verified na teacher. Mag-register muna ang teacher, at ive-verify siya ng AI Admin.</p></div>
+  <div class="card"><p class="muted">No verified teachers found. {% if q or selected_program != 'All' %}Try a different search or program filter.{% else %}Teachers need to register first, and the AI Admin will verify them.{% endif %}</p></div>
 {% endif %}
 {% endblock %}

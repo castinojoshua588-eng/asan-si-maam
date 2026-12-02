@@ -2,34 +2,69 @@
 {% block title %}Admin Panel — ASAN SI MAAM{% endblock %}
 {% block content %}
 <h2>Super Admin Panel</h2>
-<p class="muted">Para lang ito sa VSU IT staff. Ang AI Admin na ang bahala sa araw-araw na verification — dito mo lang nire-review ang mga na-flag at tinatanggal ang mga pekeng account.</p>
-<h3>Mga Na-flag na Registration ({{ flagged|length }})</h3>
+<p class="muted">This is for VSU IT staff only. The AI Admin handles day-to-day verification — here you only review flagged registrations, remove fake accounts, and reset a user's password when they forget it.</p>
+<h3>Reset a User's Password</h3>
+<div class="card">
+  <p class="muted">Passwords are stored encrypted, so nobody can see them — not even you. If a user forgets their password, set a new one here and share it with them securely.</p>
+  <form method="post" action="{{ url_for('reset_user_password', user_id=0) }}" id="reset-form" onsubmit="return confirm('Reset this user\'s password?')">
+    <label for="reset_user">User</label>
+    <select id="reset_user" name="reset_user" required onchange="document.getElementById('reset-form').action = '/admin/user/' + this.value + '/reset-password'">
+      <option value="">Select a user...</option>
+      {% for u in users %}
+      <option value="{{ u.id }}">{{ u.name }} ({{ u.email }}) — {{ u.role }}</option>
+      {% endfor %}
+    </select>
+    <label for="new_password">New Password (at least 4 characters)</label>
+    <input type="text" id="new_password" name="new_password" required minlength="4">
+    <button type="submit" class="btn btn-primary">Reset Password</button>
+  </form>
+</div>
+<h3>All Users ({{ all_users|length }})</h3>
+<p class="muted">Every registered student, teacher, and admin. Passwords are never shown here — they are stored encrypted. You can remove any student or teacher account; admin accounts cannot be removed.</p>
+{% if all_users %}
+  {% for u in all_users %}
+  <div class="card">
+    <h3>{{ teacher_greeting(u.name, u.gender) }}{% if u.role == 'teacher' %} ({{ u.name }}){% endif %} — {{ u.email }}</h3>
+    <p>Role: {{ u.role|capitalize }}{% if u.student_number %} · Student Number: {{ u.student_number }}{% endif %}{% if u.employee_id %} · Employee ID: {{ u.employee_id }}{% endif %}{% if u.department %} · Department: {{ u.department }}{% endif %}{% if u.program %} · Program: {{ u.program }}{% endif %}{% if u.status %} · Status: {{ STATUS_LABELS[u.status] }}{% endif %}</p>
+    {% if u.role == 'admin' %}
+    <p class="muted">Admin account — cannot be removed.</p>
+    {% else %}
+    <form method="post" action="{{ url_for('remove_user', user_id=u.id) }}" onsubmit="return confirm('Are you sure you want to remove the account of {{ u.name }}? All of their bookings and data will be deleted.')">
+      <button type="submit" class="btn btn-danger">Remove Account</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><p class="muted">No users yet.</p></div>
+{% endif %}
+<h3>Flagged Registrations ({{ flagged|length }})</h3>
 {% if flagged %}
   {% for f in flagged %}
   <div class="card">
     <h3>{{ f.name }} — {{ f.email }}</h3>
     <p>Employee ID: {{ f.employee_id }} · Department: {{ f.department }}</p>
-    <p class="muted">Dahilan: {{ f.reason }} · {{ f.created_at }}</p>
+    <p class="muted">Reason: {{ f.reason }} · {{ f.created_at }}</p>
     <form method="post" action="{{ url_for('delete_flagged', flag_id=f.id) }}">
-      <button type="submit" class="btn btn-danger">Tanggalin sa Listahan</button>
+      <button type="submit" class="btn btn-danger">Remove from List</button>
     </form>
   </div>
   {% endfor %}
 {% else %}
-  <div class="card"><p class="muted">Walang na-flag na registration.</p></div>
+  <div class="card"><p class="muted">No flagged registrations.</p></div>
 {% endif %}
-<h3>Mga Verified na Teacher ({{ teachers|length }})</h3>
+<h3>Verified Teachers ({{ teachers|length }})</h3>
 {% if teachers %}
   {% for t in teachers %}
   <div class="card">
-    <h3>{{ t.name }} — {{ t.email }}</h3>
-    <p>{{ t.department }}{% if t.office %} · {{ t.office }}{% endif %} · Status: {{ STATUS_LABELS[t.status] }} · {{ t.verification_status }}</p>
-    <form method="post" action="{{ url_for('remove_teacher', teacher_id=t.id) }}" onsubmit="return confirm('Sigurado ka bang tatanggalin mo ang teacher na ito?')">
-      <button type="submit" class="btn btn-danger">Tanggalin ang Account</button>
+    <h3>{{ teacher_greeting(t.name, t.gender) }} ({{ t.name }}) — {{ t.email }}</h3>
+    <p>{{ t.department }}{% if t.program %} · {{ t.program }}{% endif %}{% if t.office %} · {{ t.office }}{% endif %} · Status: {{ STATUS_LABELS[t.status] }} · {{ t.verification_status }}</p>
+    <form method="post" action="{{ url_for('remove_teacher', teacher_id=t.id) }}" onsubmit="return confirm('Are you sure you want to remove this teacher?')">
+      <button type="submit" class="btn btn-danger">Remove Account</button>
     </form>
   </div>
   {% endfor %}
 {% else %}
-  <div class="card"><p class="muted">Wala pang teacher.</p></div>
+  <div class="card"><p class="muted">No teachers yet.</p></div>
 {% endif %}
 {% endblock %}

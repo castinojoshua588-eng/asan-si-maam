@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — ASAN SI MAAM{% endblock %}
 {% block content %}
-<h2>Kamusta, {{ session.get('name') }}!</h2>
-<p class="muted">Student Dashboard — tingnan mo kung available ba si Ma'am o Sir bago ka pumunta.</p>
+<h2>Hello, {{ session.get('name') }}!</h2>
+<p class="muted">Student Dashboard — check if Ma'am or Sir is available before you go.</p>
 <div class="grid-2">
   <div class="card">
-    <h3>Mag-book ng Consultation</h3>
-    <p>Tingnan mo ang listahan ng mga teacher at ang status nila.</p>
-    <a class="btn btn-primary" href="{{ url_for('teachers') }}">Tingnan ang mga Teacher</a>
+    <h3>Book a Consultation</h3>
+    <p>See the list of teachers and their status.</p>
+    <a class="btn btn-primary" href="{{ url_for('teachers') }}">View Teachers</a>
   </div>
   <div class="card">
-    <h3>Ang mga Booking Ko</h3>
+    <h3>My Bookings</h3>
     {% if upcoming %}
       <ul class="list">
         {% for b in upcoming %}
-        <li><strong>{{ b.teacher_name }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }}) — <span class="badge badge-{{ b.status }}">{{ b.status }}</span></li>
+        <li><strong>{{ teacher_greeting(b.teacher_name, b.gender) }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }}) — <span class="badge badge-{{ b.status }}">{{ b.status }}</span></li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="muted">Wala ka pang booking. Mag-book ka na!</p>
+      <p class="muted">You have no bookings yet. Book one now!</p>
     {% endif %}
-    <a class="btn btn-secondary" href="{{ url_for('my_bookings') }}">Lahat ng Booking Ko</a>
+    <a class="btn btn-secondary" href="{{ url_for('my_bookings') }}">All My Bookings</a>
   </div>
 </div>
 {% endblock %}

@@ -1,25 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — ASAN SI MAAM{% endblock %}
 {% block content %}
-<h2>Kamusta, {{ session.get('name') }}!</h2>
-<p class="muted">Teacher Dashboard — {{ teacher.department }}{% if teacher.office %} · {{ teacher.office }}{% endif %}</p>
+<h2>Hello, {{ teacher_greeting(session.get('name'), teacher.gender) }}!</h2>
+<p class="muted">Teacher Dashboard — {{ teacher.department }}{% if teacher.program %} · {{ teacher.program }}{% endif %}{% if teacher.office %} · {{ teacher.office }}{% endif %}</p>
 <div class="card">
-  <h3>Ang status mo ngayon: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></h3>
+  <h3>Your current status: <span class="badge {{ STATUS_CLASS[teacher.status] }}">{{ STATUS_LABELS[teacher.status] }}</span></h3>
   <form method="post" action="{{ url_for('availability') }}" class="inline-form">
-    <label for="quick_status">Baguhin ang status:</label>
+    <label for="quick_status">Change status:</label>
     <select id="quick_status" name="status">
       {% for code, label in STATUS_LABELS.items() %}
       <option value="{{ code }}" {% if teacher.status == code %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <button type="submit" class="btn btn-primary">I-set</button>
+    <button type="submit" class="btn btn-primary">Set</button>
   </form>
-  <p class="muted small">Tip: i-set mo ang status mo tuwing nagbabago ang klase mo, para hindi na sayang ang oras ng mga student.</p>
+  <p class="muted small">Tip: update your status whenever your class changes, so students don't waste their time.</p>
 </div>
 {% if to_mark_done %}
 <div class="card highlight">
-  <h3>Tapos na ba ang mga consultation na ito?</h3>
-  <p class="muted">Lumipas na ang oras ng mga ito. Paki-markahan kung tapos na.</p>
+  <h3>Are these consultations done?</h3>
+  <p class="muted">Their time has already passed. Please mark them if they are done.</p>
   <ul class="list">
     {% for b in to_mark_done %}
     <li><strong>{{ b.student_name }}</strong> — {{ b.date }} {{ b.time }} ({{ b.purpose }})
@@ -33,7 +33,7 @@
 {% endif %}
 <div class="grid-2">
   <div class="card">
-    <h3>Mga Booking na Naghihintay ({{ pending|length }})</h3>
+    <h3>Pending Bookings ({{ pending|length }})</h3>
     {% if pending %}
       <ul class="list">
         {% for b in pending %}
@@ -41,12 +41,12 @@
         {% endfor %}
       </ul>
     {% else %}
-      <p class="muted">Walang naghihintay na booking.</p>
+      <p class="muted">No pending bookings.</p>
     {% endif %}
-    <a class="btn btn-secondary" href="{{ url_for('teacher_bookings') }}">Tingnan ang Lahat ng Booking</a>
+    <a class="btn btn-secondary" href="{{ url_for('teacher_bookings') }}">View All Bookings</a>
   </div>
   <div class="card">
-    <h3>Mga Approved na Consultation ({{ approved|length }})</h3>
+    <h3>Approved Consultations ({{ approved|length }})</h3>
     {% if approved %}
       <ul class="list">
         {% for b in approved %}
@@ -54,9 +54,9 @@
         {% endfor %}
       </ul>
     {% else %}
-      <p class="muted">Wala pang approved na booking.</p>
+      <p class="muted">No approved bookings yet.</p>
     {% endif %}
-    <a class="btn btn-secondary" href="{{ url_for('availability') }}">I-set ang Availability at Oras</a>
+    <a class="btn btn-secondary" href="{{ url_for('availability') }}">Set Availability and Hours</a>
   </div>
 </div>
 {% endblock %}
